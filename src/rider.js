@@ -1,271 +1,948 @@
-import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import * as THREE from "three";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
-/** A completely procedural broom courier, facing -Z. */
+/**
+ * Articulated broom courier. The broom points down -Z; its bristles trail along +Z.
+ * Local origin is the saddle, so the caller can bank/translate `group` as one unit.
+ * Details are baked per rigid part, while the spine, head, bag and limbs stay separate.
+ */
 export function createRider() {
   const group = new THREE.Group();
-  group.name = 'Broom courier';
-  const rider = new THREE.Group();
-  group.add(rider);
-  const materials = {};
-  const material = (name, color, extra = {}) => materials[name] ||= new THREE.MeshStandardMaterial({color, roughness:.86, metalness:0, ...extra});
-  const navy = material('navy', '#24416d');
-  const navyLight = material('navyLight', '#34578d');
-  const navyDark = material('navyDark', '#182c4b');
-  const skin = material('skin', '#f6d3b0');
-  const hair = material('hair', '#292020');
-  const hairLight = material('hairLight', '#3b2a28');
-  const bowRed = material('bowRed', '#dc302e');
-  const bowDark = material('bowDark', '#ae1c29');
-  const leather = material('leather', '#bb793f');
-  const leatherLight = material('leatherLight', '#d29a58');
-  const leatherDark = material('leatherDark', '#80502c');
-  const stitch = material('stitch', '#e8bb79');
-  const shoeRed = material('shoeRed', '#922d3d');
-  const wood = material('wood', '#705234');
-  const straw = material('straw', '#d0a15c');
-  const strawLight = material('strawLight', '#ebbf76');
-  const strawDark = material('strawDark', '#ac7d3f');
-  const outlineMat = new THREE.MeshBasicMaterial({color:'#17202a', side:THREE.BackSide});
+  group.name = "Articulated broom courier";
+  const body = new THREE.Group();
+  const spine = new THREE.Group();
+  const head = new THREE.Group();
+  group.add(body);
+  body.add(spine);
+  spine.position.set(0, 0.78, 0.02);
+  spine.add(head);
+  head.position.set(0, 1.06, -0.32);
 
-  function add(geo, mat, position=[0,0,0], scale=null, parent=rider, outline=false) {
-    const mesh = new THREE.Mesh(geo,mat);
-    mesh.position.set(...position);
-    if(scale) mesh.scale.set(...scale);
-    mesh.castShadow=true; mesh.receiveShadow=true;
-    parent.add(mesh);
-    if(outline){
-      const edge = new THREE.Mesh(geo,outlineMat);
-      edge.scale.setScalar(1.025);
-      mesh.add(edge);
+  const materials = createMaterials();
+  const mesh = createMeshHelpers();
+  const cloth = createClothUniforms();
+  const tunic = createTunic(materials, cloth);
+  spine.add(tunic);
+  const skirt = createSkirt(materials, cloth);
+  body.add(skirt);
+
+  // Anatomical landmarks intentionally describe a seated forward lean, rather than
+  // a vertical standing figure. Hands and feet remain independent of torso recoil.
+  mesh.ellipsoid(spine, materials.navy, [0, 0.01, 0.03], [0.34, 0.23, 0.27]);
+  mesh.ellipsoid(
+    spine,
+    materials.navyLight,
+    [0, 0.72, -0.21],
+    [0.31, 0.075, 0.23],
+  );
+  mesh.ellipsoid(spine, materials.skin, [0, 0.84, -0.27], [0.12, 0.2, 0.12]);
+  const hairLocks = createFaceAndHair(head, mesh, materials);
+
+  const bow = createBow(head, mesh, materials);
+  const backpack = createBackpack(spine, mesh, materials);
+  const arms = createArms(body, mesh, materials);
+  const legs = createLegs(body, mesh, materials);
+  const broom = createBroom(group, mesh, materials);
+  const cat = createCat(group, mesh, materials);
+
+  // Bake only direct rigid meshes. Keeping each articulated pivot as a group avoids
+  // flattening the skeleton or paying a draw call for every stitch and hair lock.
+  const rigidParts = [
+    spine,
+    head,
+    backpack,
+    bow.knot,
+    bow.left,
+    bow.right,
+    ...arms.flatMap((arm) => [arm.upper, arm.lower, arm.hand]),
+    ...legs.flatMap((leg) => [leg.thigh, leg.shin, leg.shoe]),
+    broom.frame,
+    broom.brush,
+    cat.body,
+    cat.tail,
+  ];
+  for (const part of rigidParts) bakeRigidPart(part);
+
+  const pose = {
+    lean: createSpring(),
+    bank: createSpring(),
+    head: createSpring(),
+    bag: createSpring(),
+    lift: createSpring(),
+    trail: createSpring(),
+  };
+  const shoulder = new THREE.Vector3();
+  const elbow = new THREE.Vector3();
+  const hand = new THREE.Vector3();
+  const hip = new THREE.Vector3();
+  const knee = new THREE.Vector3();
+  const ankle = new THREE.Vector3();
+  const upperDirection = new THREE.Vector3();
+  let previousTime;
+  let previousSpeed = 0;
+
+  /**
+   * Time is absolute seconds. Optional acceleration/lift can come from the flight
+   * controller; otherwise speed changes are inferred. Springs are analytic and
+   * stable under varying frame rates; a time rewind resets their history.
+   */
+  function update(
+    time,
+    { bank = 0, pitch = 0, speed = 0, acceleration, lift = 0 } = {},
+  ) {
+    const elapsed = previousTime === undefined ? 1 / 60 : time - previousTime;
+    if (elapsed < 0 || elapsed > 1) {
+      for (const spring of Object.values(pose)) spring.reset();
+      previousSpeed = speed;
     }
-    return mesh;
-  }
-  const sphereGeo = new THREE.SphereGeometry(1,24,16);
-  function ellipsoid(mat,pos,scale,parent=rider,outline=false){return add(sphereGeo,mat,pos,scale,parent,outline);}
-  function roundBox(mat,pos,size,r=.1,parent=rider){return add(new RoundedBoxGeometry(...size,3,r),mat,pos,null,parent);}
-  function tube(points,r,mat,parent=rider,segments=20){
-    return add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(...p))),segments,r,7,false),mat,[0,0,0],null,parent);
-  }
-  function taperedBetween(a,b,r1,r2,mat,parent=rider){
-    const aa=new THREE.Vector3(...a),bb=new THREE.Vector3(...b),d=bb.clone().sub(aa);
-    const mesh=add(new THREE.CylinderGeometry(r2,r1,d.length(),10),mat,[...aa.clone().add(bb).multiplyScalar(.5).toArray()],null,parent);
-    mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize());
-    return mesh;
+    const dt = Math.min(Math.max(elapsed, 0), 0.08);
+    const inferredAcceleration = dt > 0 ? (speed - previousSpeed) / dt : 0;
+    const thrust = THREE.MathUtils.clamp(
+      acceleration ?? inferredAcceleration,
+      -18,
+      18,
+    );
+    const wind = THREE.MathUtils.clamp(speed / 24, 0, 1.5);
+    previousTime = time;
+    previousSpeed = speed;
+
+    const lean = pose.lean.step(
+      -wind * 0.17 - thrust * 0.004 + pitch * 0.3,
+      dt,
+      6.4,
+    );
+    const bodyBank = pose.bank.step(bank * 0.22, dt, 5.5);
+    const headBalance = pose.head.step(-lean * 0.72, dt, 4.2);
+    const bagLag = pose.bag.step(-lean * 0.44 + thrust * 0.003, dt, 3.8);
+    const liftLag = pose.lift.step(
+      THREE.MathUtils.clamp(lift, -1, 1) * 0.05,
+      dt,
+      4.1,
+    );
+    const trail = pose.trail.step(wind, dt, 2.8);
+
+    const breathing = Math.sin(time * 1.8) * 0.012;
+    body.position.y = Math.sin(time * 2.3) * 0.018 + liftLag;
+    spine.rotation.set(lean + breathing, 0, -bodyBank);
+    head.rotation.set(
+      headBalance + Math.sin(time * 1.6) * 0.012,
+      Math.sin(time * 0.63) * 0.025 - bank * 0.13,
+      bodyBank * 0.62,
+    );
+    backpack.rotation.set(
+      0.08 + bagLag,
+      Math.sin(time * 2.1) * 0.01,
+      bodyBank * 0.6 + Math.sin(time * 2.9) * 0.012 * wind,
+    );
+    backpack.position.y = 0.3 + Math.sin(time * 2.3 - 0.5) * 0.012 * wind;
+
+    hairLocks.forEach((lock, index) => {
+      lock.rotation.x =
+        wind * 0.055 + Math.sin(time * 5.2 + index) * wind * 0.04;
+      lock.rotation.z =
+        -bodyBank * 0.3 + Math.sin(time * 4.1 + index * 1.4) * wind * 0.025;
+    });
+
+    bow.knot.rotation.z =
+      Math.sin(time * 4.3) * (0.018 + wind * 0.025) - bodyBank * 0.35;
+    bow.left.rotation.y = -0.12 + Math.sin(time * 6.2) * (0.025 + wind * 0.07);
+    bow.right.rotation.y =
+      0.12 + Math.sin(time * 6.2 + 0.7) * (0.025 + wind * 0.07);
+    bow.left.rotation.x = wind * 0.08 + Math.sin(time * 7.5) * wind * 0.035;
+    bow.right.rotation.x =
+      wind * 0.08 + Math.sin(time * 7.5 + 0.9) * wind * 0.035;
+
+    // Keep the hands around the handle while shoulders follow the animated torso.
+    // These short rigid segments meet in rounded joints; no per-frame mesh rebuild.
+    spine.updateMatrix();
+    for (const arm of arms) {
+      const side = arm.side;
+      shoulder.set(side * 0.355, 0.62, -0.19).applyMatrix4(spine.matrix);
+      hand.set(side * 0.095, 0.49, -1.02 + side * 0.045);
+      elbow.set(
+        side * (0.48 + wind * 0.015),
+        0.96 - wind * 0.035,
+        -0.54 + Math.sin(time * 2.3 + side) * 0.012,
+      );
+      fitSegment(arm.upper, shoulder, elbow, upperDirection);
+      fitSegment(arm.lower, elbow, hand, upperDirection);
+      arm.hand.position.copy(hand);
+      arm.hand.rotation.set(-0.22, side * 0.2, side * -0.11);
+    }
+
+    // A bent knee and trailing calf on each side establish a true broom saddle.
+    // Small asymmetric foot swings make turning readable without a pedal motion.
+    for (const leg of legs) {
+      const side = leg.side;
+      const swing = Math.sin(time * 2.7 + side * 0.8) * (0.012 + wind * 0.025);
+      hip.set(side * 0.25, 0.74, 0.06);
+      knee.set(side * 0.43, 0.23 + swing, -0.43);
+      ankle.set(
+        side * (0.43 + bank * side * 0.03),
+        -0.38 + swing,
+        0.27 + trail * 0.17 + bodyBank * side * 0.11,
+      );
+      fitSegment(leg.thigh, hip, knee, upperDirection);
+      fitSegment(leg.shin, knee, ankle, upperDirection);
+      leg.shoe.position.copy(ankle);
+      leg.shoe.rotation.set(
+        -0.22 - trail * 0.15 + swing,
+        side * 0.13,
+        -bodyBank * 0.4,
+      );
+    }
+
+    broom.brush.rotation.set(
+      Math.sin(time * 3.1) * 0.018 + trail * 0.035,
+      Math.sin(time * 2.4) * 0.015 - bodyBank * 0.1,
+      0,
+    );
+    cat.body.rotation.z = bodyBank * 0.15;
+    cat.body.rotation.x = Math.sin(time * 2.2) * 0.015;
+    cat.tail.rotation.z = Math.sin(time * 1.8) * 0.12 - bank * 0.12;
+
+    cloth.time.value = time;
+    cloth.wind.value = wind;
+    cloth.bank.value = bank;
+    cloth.trail.value = trail;
   }
 
-  // One flowing cloth surface, sculpted in rings and softly animated along its hem.
-  const rings=17, sides=36, vertices=[], indices=[];
-  for(let j=0;j<=rings;j++){
-    const v=j/rings;
-    const y=.12+v*1.48;
-    const radius=.31+.26*Math.pow(1-v,2)+.085*Math.exp(-Math.pow((v-.38)/.19,2));
-    for(let i=0;i<=sides;i++){
-      const a=i/sides*Math.PI*2;
-      const fold=(.028+ .035*(1-v))*Math.sin(a*7+v*2);
-      const r=radius+fold;
-      vertices.push(Math.cos(a)*r,y+Math.sin(a*3+.5)*.085*Math.pow(1-v,3),Math.sin(a)*r*.78+.09+.16*(1-v));
-      if(j<rings&&i<sides){const n=j*(sides+1)+i;indices.push(n,n+sides+1,n+1,n+1,n+sides+1,n+sides+2);}
+  update(0);
+  return { group, update };
+}
+
+function createMaterials() {
+  const make = (color, extras = {}) =>
+    new THREE.MeshStandardMaterial({
+      color,
+      roughness: 0.83,
+      metalness: 0,
+      ...extras,
+    });
+  const clothNormal = createFabricNormal();
+  return {
+    navy: make("#244b7c", {
+      normalMap: clothNormal,
+      normalScale: new THREE.Vector2(0.14, 0.14),
+    }),
+    navyLight: make("#335e8f"),
+    navyDark: make("#18365d"),
+    skin: make("#efd0ad", { roughness: 0.69 }),
+    hair: make("#2d2420", { roughness: 0.92 }),
+    hairLight: make("#3a2c26", { roughness: 0.94 }),
+    bow: make("#cf292d", { roughness: 0.7 }),
+    bowDark: make("#9e202a"),
+    leather: make("#bc844b"),
+    leatherLight: make("#d2a064"),
+    leatherDark: make("#825532"),
+    stitch: make("#e4c48b"),
+    brass: make("#c6a867", { metalness: 0.55, roughness: 0.4 }),
+    eye: make("#241d25"),
+    eyeWhite: make("#fff4df"),
+    blush: make("#cb8b77"),
+    shoe: make("#9b3540", { roughness: 0.62 }),
+    sole: make("#4f3536"),
+    wood: make("#765133"),
+    woodLight: make("#b58c55"),
+    straw: make("#cfa769"),
+    strawLight: make("#e9c993"),
+    strawDark: make("#a87e45"),
+    cat: make("#20242a", { roughness: 0.8 }),
+    catEar: make("#a2767e"),
+    catEye: make("#e9dc9d", { emissive: "#b8b367", emissiveIntensity: 0.12 }),
+  };
+}
+
+function createFabricNormal() {
+  const size = 64;
+  const data = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const i = (y * size + x) * 4;
+      data[i] = 128 + Math.sin(x * Math.PI) * 13 + ((x + y) % 2 ? 8 : -8);
+      data[i + 1] = 128 + Math.cos(y * Math.PI) * 12;
+      data[i + 2] = 253;
+      data[i + 3] = 255;
     }
   }
-  const dressGeometry = new THREE.BufferGeometry();
-  dressGeometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices,3));
-  dressGeometry.setIndex(indices); dressGeometry.computeVertexNormals();
-  const dress=add(dressGeometry,navy,[0,0,0],null,rider);
-  const clothBase=new Float32Array(vertices);
-  ellipsoid(navyDark,[0,.19,.20],[.51,.09,.42]);
-  // The collar and a slim neck peek above the rounded shoulders.
-  ellipsoid(navyLight,[0,1.57,.02],[.34,.12,.26]);
-  add(new THREE.CylinderGeometry(.135,.15,.29,16),skin,[0,1.75,-.005]);
-  ellipsoid(skin,[0,2.075,-.035],[.43,.43,.385],rider,true);
-  // Bob haircut: a smooth crown with many individually tapered locks.
-  ellipsoid(hair,[0,2.24,.035],[.51,.37,.445],rider,true);
-  ellipsoid(hair,[0,2.07,.20],[.48,.28,.33]);
-  for(let i=0;i<12;i++){
-    const a=(i/11)*Math.PI;
-    const x=Math.cos(a)*.455, z=Math.sin(a)*.32+.04;
-    const lock=ellipsoid(i%4===0?hairLight:hair,[x,1.99,z],[.12,.22,.12]);
-    lock.rotation.z=(x>.1?-.13:.13);
+  const texture = new THREE.DataTexture(data, size, size);
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(8, 8);
+  texture.needsUpdate = true;
+  return texture;
+}
+
+function createMeshHelpers() {
+  const sphere = new THREE.SphereGeometry(1, 28, 18);
+  function add(parent, geometry, material, position = [0, 0, 0], scale) {
+    const object = new THREE.Mesh(geometry, material);
+    object.position.set(...position);
+    if (scale) object.scale.set(...scale);
+    object.castShadow = true;
+    object.receiveShadow = true;
+    parent.add(object);
+    return object;
   }
-  // Sweeping fringe on the front, away from the default chase camera.
-  for(let i=0;i<7;i++){
-    const x=(i-3)*.12;
-    const lock=ellipsoid(i===1?hairLight:hair,[x,2.24-Math.abs(x)*.1,-.32],[.14,.21,.13]);
-    lock.rotation.z=-.34+i*.055;
-  }
-  ellipsoid(skin,[-.418,2.02,-.005],[.08,.11,.065]);
-  ellipsoid(skin,[.418,2.02,-.005],[.08,.11,.065]);
-  // Small eyes and nose make the model equally readable from a side view.
-  const eyeMat=material('eyes','#211e27');
-  const white=material('white','#fff4da');
-  [-1,1].forEach(s=>{
-    ellipsoid(white,[s*.153,2.10,-.381],[.065,.083,.021]);
-    ellipsoid(eyeMat,[s*.152,2.09,-.400],[.037,.059,.013]);
-    ellipsoid(white,[s*.144,2.112,-.412],[.012,.018,.009]);
+  return {
+    add,
+    ellipsoid(parent, material, position, scale) {
+      return add(parent, sphere, material, position, scale);
+    },
+    box(parent, material, position, size, radius = 0.06) {
+      return add(
+        parent,
+        new RoundedBoxGeometry(...size, 3, radius),
+        material,
+        position,
+      );
+    },
+    tube(parent, material, points, radius, segments = 18, radialSegments = 7) {
+      const curve = new THREE.CatmullRomCurve3(
+        points.map((point) => new THREE.Vector3(...point)),
+      );
+      return add(
+        parent,
+        new THREE.TubeGeometry(curve, segments, radius, radialSegments),
+        material,
+      );
+    },
+  };
+}
+
+function createClothUniforms() {
+  return {
+    time: { value: 0 },
+    wind: { value: 0 },
+    bank: { value: 0 },
+    trail: { value: 0 },
+  };
+}
+
+function animatedClothMaterial(baseMaterial, uniforms, skirt) {
+  const material = baseMaterial.clone();
+  material.side = THREE.DoubleSide;
+  material.customProgramCacheKey = () =>
+    skirt ? "courier-skirt-v2" : "courier-tunic-v2";
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, {
+      uClothTime: uniforms.time,
+      uClothWind: uniforms.wind,
+      uClothBank: uniforms.bank,
+      uClothTrail: uniforms.trail,
+    });
+    shader.vertexShader = `
+      uniform float uClothTime;
+      uniform float uClothWind;
+      uniform float uClothBank;
+      uniform float uClothTrail;
+      ${shader.vertexShader}
+    `.replace(
+      "#include <begin_vertex>",
+      `
+      #include <begin_vertex>
+      float hem = ${skirt ? "1.0 - smoothstep(-0.28, 0.72, position.y)" : "1.0 - smoothstep(0.0, 0.65, position.y)"};
+      float phase = uv.x * 31.4159 + uClothTime * 4.8 + position.z * 1.6;
+      transformed.x += hem * (sin(phase) * (0.018 + uClothWind * 0.033) + uClothBank * 0.12);
+      transformed.y += hem * sin(phase * 0.81 + 0.8) * (0.013 + uClothWind * 0.025);
+      transformed.z += hem * (uClothTrail * ${skirt ? "0.16" : "0.025"} + sin(phase * 0.72) * 0.022);
+    `,
+    );
+  };
+  return material;
+}
+
+function createTunic(materials, uniforms) {
+  const geometry = ringSurface(
+    18,
+    44,
+    (v, angle) => {
+      const radiusX = 0.28 + Math.sin(v * Math.PI * 0.78) * 0.095;
+      const radiusZ = 0.22 + Math.sin(v * Math.PI) * 0.035;
+      const fold = Math.sin(angle * 9 + v * 2.1) * (0.012 + (1 - v) * 0.013);
+      return [
+        Math.cos(angle) * (radiusX + fold),
+        v * 0.72,
+        Math.sin(angle) * (radiusZ + fold) - v * 0.22,
+      ];
+    },
+    true,
+  );
+  const object = new THREE.Mesh(
+    geometry,
+    animatedClothMaterial(materials.navy, uniforms, false),
+  );
+  object.castShadow = object.receiveShadow = true;
+  object.userData.articulatedCloth = true;
+  return object;
+}
+
+function createSkirt(materials, uniforms) {
+  const geometry = ringSurface(22, 56, (v, angle) => {
+    const width = 0.31 + Math.sin(v * Math.PI * 0.6) * 0.25;
+    const length = 0.26 + v * 0.49;
+    const folds = Math.sin(angle * 9 + v * 2.8) * (0.018 + v * 0.036);
+    const front = Math.max(0, -Math.sin(angle));
+    const hemLift =
+      Math.pow(v, 3) * (front * 0.14 + Math.sin(angle * 4 + 0.4) * 0.055);
+    return [
+      Math.cos(angle) * (width + folds),
+      0.83 - v * 1.12 + hemLift,
+      Math.sin(angle) * (length + folds) + 0.05 + v * 0.35,
+    ];
   });
-  ellipsoid(skin,[0,2.01,-.416],[.044,.061,.055]);
-  tube([[-.06,1.933,-.384],[0,1.92,-.396],[.06,1.933,-.384]],.009,material('smile','#b87868'),rider,8);
+  const object = new THREE.Mesh(
+    geometry,
+    animatedClothMaterial(materials.navy, uniforms, true),
+  );
+  object.castShadow = object.receiveShadow = true;
+  object.userData.articulatedCloth = true;
+  return object;
+}
 
-  // Large red fabric bow, with curved, padded loops.
-  const bow=new THREE.Group(); bow.position.set(0,2.57,.035); rider.add(bow);
-  function bowLoop(sign){
-    const shape=new THREE.Shape();
-    shape.moveTo(0,0);
-    shape.bezierCurveTo(sign*.10,.12,sign*.23,.51,sign*.46,.55);
-    shape.bezierCurveTo(sign*.56,.54,sign*.51,.08,sign*.35,-.015);
-    shape.bezierCurveTo(sign*.21,-.06,sign*.12,-.025,0,0);
-    const geo=new THREE.ExtrudeGeometry(shape,{depth:.10,bevelEnabled:true,bevelSegments:3,steps:1,bevelSize:.035,bevelThickness:.025,curveSegments:16});
-    const loop=add(geo,bowRed,[0,0,-.05],null,bow,true);
-    loop.rotation.y=sign*.10;
-    tube([[sign*.06,.02,.086],[sign*.20,.09,.09],[sign*.35,.31,.07]],.012,bowDark,bow,12);
-    return loop;
-  }
-  const bowLeft=bowLoop(-1),bowRight=bowLoop(1);
-  ellipsoid(bowDark,[0,.04,0],[.115,.12,.12],bow);
-  ellipsoid(bowRed,[0,.055,.052],[.085,.095,.09],bow);
-  const bowTail=ellipsoid(bowDark,[.17,-.075,.07],[.18,.066,.08],bow);
-  bowTail.rotation.z=.4;
-
-  // Oversize worn leather delivery bag, with rolled flap, piping and straps.
-  const pack=new THREE.Group();pack.position.set(0,1.13,.455);pack.rotation.x=.08;rider.add(pack);
-  roundBox(leatherDark,[0,.1,-.025],[.81,.94,.27],.15,pack);
-  roundBox(leather,[0,.11,.035],[.78,.9,.31],.14,pack);
-  roundBox(leatherLight,[0,.47,.12],[.8,.31,.32],.12,pack);
-  roundBox(leather,[0,-.11,.225],[.66,.28,.115],.065,pack);
-  tube([[-.32,-.21,.294],[0,-.25,.302],[.32,-.21,.294]],.014,leatherDark,pack);
-  tube([[-.32,.01,.292],[0,.035,.308],[.32,.01,.292]],.011,stitch,pack);
-  tube([[-.31,.38,.298],[0,.32,.317],[.31,.38,.298]],.013,leatherDark,pack);
-  tube([[-.16,.59,.06],[-.15,.68,.04],[.15,.68,.04],[.16,.59,.06]],.036,leatherDark,pack);
-  roundBox(leatherDark,[0,.30,.302],[.12,.31,.042],.018,pack);
-  roundBox(material('brass','#d6b970',{metalness:.5,roughness:.5}),[0,.23,.332],[.16,.13,.018],.018,pack);
-  roundBox(leatherDark,[0,.235,.345],[.095,.07,.02],.008,pack);
-  [-1,1].forEach(s=>{
-    tube([[s*.23,1.66,.38],[s*.33,1.66,.12],[s*.37,1.35,-.18],[s*.31,.86,.24],[s*.26,.80,.48]],.049,leatherDark);
-    tube([[s*.23,1.67,.39],[s*.34,1.66,.13],[s*.38,1.35,-.17],[s*.32,.88,.25]],.033,leatherLight);
-    for(let i=0;i<8;i++) ellipsoid(stitch,[s*.355,-.24+i*.085,.21],[.009,.018,.009],pack);
-  });
-  // Bag seams and two gentle worn patches.
-  tube([[-.36,-.28,.19],[-.38,.13,.20],[-.32,.50,.19]],.01,leatherDark,pack);
-  tube([[.36,-.28,.19],[.38,.13,.20],[.32,.50,.19]],.01,leatherDark,pack);
-  ellipsoid(leatherLight,[-.17,.13,.195],[.15,.11,.01],pack);
-
-  // Bent sleeves and forearms, both hands gathered around the broom handle.
-  [-1,1].forEach(s=>{
-    ellipsoid(navy,[s*.33,1.46,-.02],[.23,.27,.23]);
-    tube([[s*.36,1.48,-.03],[s*.49,1.25,-.15],[s*.40,1.08,-.42]],.165,navy,rider,14);
-    ellipsoid(navyLight,[s*.40,1.09,-.42],[.16,.15,.15]);
-    tube([[s*.39,1.07,-.44],[s*.29,.91,-.59],[s*.15,.81,-.73]],.085,skin,rider,12);
-    ellipsoid(skin,[s*.12,.80,-.74],[.11,.10,.13]);
-    // The legs tuck back, with two red slippers visible under the blue hem.
-    tube([[s*.29,.36,.10],[s*.38,.08,.33],[s*.38,-.10,.48]],.095,skin,rider,12);
-    const shoe=ellipsoid(shoeRed,[s*.38,-.135,.51],[.15,.11,.255],rider,true);
-    shoe.rotation.x=-.15;
-    ellipsoid(material('sole','#422d32'),[s*.38,-.205,.51],[.145,.028,.24]);
-  });
-
-  // Curved wooden broom and individually tapered straw filaments.
-  const broom=new THREE.Group();group.add(broom);
-  tube([[0,.60,-1.38],[0,.44,-.4],[0,.27,.6],[0,.16,1.85]],.049,wood,broom,28);
-  tube([[.018,.61,-1.36],[.025,.43,-.3],[.025,.27,.55]],.008,material('woodGrain','#b68b50'),broom,22);
-  ellipsoid(straw,[0,.15,2.15],[.25,.22,.68],broom);
-  const strawGroup=new THREE.Group(); strawGroup.position.set(0,.16,1.65);broom.add(strawGroup);
-  let seed=426;
-  const rand=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;};
-  for(let i=0;i<94;i++){
-    const a=rand()*Math.PI*2,spread=Math.sqrt(rand()),len=1.45+rand()*.58;
-    const root=[Math.cos(a)*.06,Math.sin(a)*.065,0];
-    const mid=[Math.cos(a)*spread*.32,Math.sin(a)*spread*.24-.025,len*.46];
-    const end=[Math.cos(a)*spread*.48,Math.sin(a)*spread*.31-.17,len];
-    const curve=new THREE.CatmullRomCurve3([new THREE.Vector3(...root),new THREE.Vector3(...mid),new THREE.Vector3(...end)]);
-    const geo=new THREE.TubeGeometry(curve,8,.011+rand()*.012,3,false);
-    add(geo,[straw,strawLight,strawDark][i%3],[0,0,0],null,strawGroup);
-  }
-  // Three twine loops hold the sheaf together.
-  for(let i=0;i<3;i++){
-    const binding=add(new THREE.TorusGeometry(.103+i*.014,.018,7,24),leatherDark,[0,.16,1.71+i*.07],null,broom);
-    binding.scale.y=.85;
-  }
-
-  // A tiny passenger: upright ears, bright eyes and a curled tail.
-  const cat=new THREE.Group();cat.position.set(.10,.55,-.90);rider.add(cat);
-  const catBlack=material('catBlack','#20272e');
-  ellipsoid(catBlack,[0,.15,0],[.16,.24,.23],cat);
-  ellipsoid(catBlack,[0,.45,-.05],[.19,.18,.16],cat,true);
-  [-1,1].forEach(s=>{
-    const ear=add(new THREE.ConeGeometry(.095,.25,3),catBlack,[s*.12,.64,-.045],null,cat);
-    ear.rotation.z=-s*.15;ear.rotation.y=.5;
-    ellipsoid(material('catEar','#926572'),[s*.12,.65,-.095],[.033,.075,.012],cat);
-    ellipsoid(material('catEyes','#e7d888',{emissive:'#827936',emissiveIntensity:.15}),[s*.075,.45,-.193],[.047,.053,.014],cat);
-    ellipsoid(eyeMat,[s*.075,.45,-.205],[.014,.043,.007],cat);
-    ellipsoid(catBlack,[s*.1,-.035,-.12],[.055,.055,.11],cat);
-  });
-  const catTail=tube([[.08,.15,.16],[.27,.18,.28],[.38,.40,.24],[.31,.55,.20]],.038,catBlack,cat,20);
-
-  // Bake static details by material. This retains the fine silhouette while keeping
-  // the courier to a small number of draw calls even on an integrated GPU.
-  const articulated = new Set([dress, bowLeft, bowRight, catTail]);
-  function batchStatic(parent){
-    const buckets=new Map();
-    const source=[];
-    for(const mesh of [...parent.children]){
-      if(!mesh.isMesh || articulated.has(mesh)) continue;
-      mesh.updateMatrix();
-      const pieces=[{mesh,matrix:mesh.matrix}];
-      for(const child of mesh.children){
-        if(child.isMesh){child.updateMatrix();pieces.push({mesh:child,matrix:new THREE.Matrix4().multiplyMatrices(mesh.matrix,child.matrix)});}
-      }
-      for(const piece of pieces){
-        let geo=piece.mesh.geometry.clone();
-        if(geo.index) geo=geo.toNonIndexed();
-        geo.applyMatrix4(piece.matrix);
-        const mat=piece.mesh.material;
-        if(!buckets.has(mat))buckets.set(mat,[]);
-        buckets.get(mat).push(geo);
-      }
-      source.push(mesh);
-    }
-    for(const mesh of source)parent.remove(mesh);
-    for(const [mat,geometries] of buckets){
-      const combined=mergeGeometries(geometries,false);
-      const mesh=new THREE.Mesh(combined,mat);
-      mesh.castShadow=mat!==outlineMat;mesh.receiveShadow=true;
-      parent.add(mesh);
-      for(const geo of geometries)geo.dispose();
-    }
-  }
-  for(const parent of [rider,pack,bow,broom,strawGroup,cat])batchStatic(parent);
-
-  let lastClothFrame=-1;
-  function update(time, {bank=0,pitch=0,speed=0}={}){
-    const breeze=Math.min(Math.abs(speed)/22,1.7);
-    rider.rotation.z=-bank*.10+Math.sin(time*1.6)*.012;
-    rider.rotation.x=pitch*.07-Math.min(breeze*.07,.10);
-    rider.position.y=Math.sin(time*2.2)*.025;
-    bow.rotation.z=Math.sin(time*3.6)*.035+breeze*Math.sin(time*7)*.024;
-    bowLeft.rotation.y=-.1+Math.sin(time*6)*.04*breeze;
-    bowRight.rotation.y=.1+Math.sin(time*6+.8)*.04*breeze;
-    strawGroup.rotation.x=Math.sin(time*3.2)*.025+breeze*.035;
-    strawGroup.rotation.y=Math.sin(time*2.8)*.025+bank*.08;
-    catTail.rotation.z=Math.sin(time*1.9)*.09;
-    pack.rotation.z=-bank*.04;
-    // Lower-frequency geometry updates keep many simultaneous world objects cheap.
-    const frame=Math.floor(time*30);
-    if(frame!==lastClothFrame){
-      lastClothFrame=frame;
-      const positions=dressGeometry.attributes.position.array;
-      for(let j=0;j<=rings;j++){
-        const flutter=Math.pow(1-j/rings,2);
-        for(let i=0;i<=sides;i++){
-          const n=(j*(sides+1)+i)*3,a=i/sides*Math.PI*2;
-          positions[n]=clothBase[n]+flutter*(Math.sin(a*3+time*4)*.035+bank*.045);
-          positions[n+1]=clothBase[n+1]+flutter*Math.sin(time*5+a*4)*(.025+breeze*.025);
-          positions[n+2]=clothBase[n+2]+flutter*(Math.sin(time*4+a*3)*.045+breeze*.055);
+function ringSurface(rows, sides, position, reverseWinding = false) {
+  const positions = [],
+    uvs = [],
+    indices = [];
+  for (let row = 0; row <= rows; row++) {
+    for (let side = 0; side <= sides; side++) {
+      positions.push(...position(row / rows, (side / sides) * Math.PI * 2));
+      uvs.push(side / sides, row / rows);
+      if (row < rows && side < sides) {
+        const n = row * (sides + 1) + side;
+        if (reverseWinding) {
+          indices.push(
+            n,
+            n + sides + 1,
+            n + 1,
+            n + 1,
+            n + sides + 1,
+            n + sides + 2,
+          );
+        } else {
+          indices.push(
+            n,
+            n + 1,
+            n + sides + 1,
+            n + 1,
+            n + sides + 2,
+            n + sides + 1,
+          );
         }
       }
-      dressGeometry.attributes.position.needsUpdate=true;
-      dressGeometry.computeVertexNormals();
     }
   }
-  return {group,update};
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute(
+    "position",
+    new THREE.Float32BufferAttribute(positions, 3),
+  );
+  geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+function createFaceAndHair(head, mesh, m) {
+  mesh.ellipsoid(head, m.skin, [0, -0.02, -0.025], [0.38, 0.41, 0.34]);
+  mesh.ellipsoid(head, m.hair, [0, 0.12, 0.045], [0.44, 0.34, 0.39]);
+  // A curved shell replaces the old stack of spherical locks at the back of the bob.
+  const hairGeometry = ringSurface(10, 40, (v, a) => {
+    const front = Math.max(0, -Math.sin(a));
+    const radius = 0.37 + Math.sin(v * Math.PI) * 0.07;
+    const y = 0.16 - v * (0.47 - Math.pow(front, 3) * 0.48);
+    const locks = Math.sin(a * 15) * 0.014 * v;
+    return [
+      Math.cos(a) * (radius + locks),
+      y,
+      Math.sin(a) * (radius * 0.87 + locks) + 0.055,
+    ];
+  });
+  mesh.add(head, hairGeometry, m.hair);
+  for (let i = 0; i < 13; i++) {
+    const a = 0.1 + (i / 12) * Math.PI * 0.94;
+    mesh.tube(
+      head,
+      i % 4 ? m.hair : m.hairLight,
+      [
+        [Math.cos(a) * 0.32, 0.33, Math.sin(a) * 0.28],
+        [Math.cos(a) * 0.425, 0.02, Math.sin(a) * 0.36 + 0.06],
+        [Math.cos(a) * 0.36, -0.28, Math.sin(a) * 0.31 + 0.07],
+      ],
+      0.012,
+      14,
+      5,
+    );
+  }
+  for (let i = 0; i < 7; i++) {
+    const x = (i - 3) * 0.105;
+    const bang = mesh.ellipsoid(
+      head,
+      i % 3 ? m.hair : m.hairLight,
+      [x, 0.23 - Math.abs(x) * 0.08, -0.28],
+      [0.11, 0.12, 0.095],
+    );
+    bang.rotation.z = -0.2 + i * 0.045;
+  }
+  for (const side of [-1, 1]) {
+    mesh.ellipsoid(head, m.skin, [side * 0.365, -0.045, 0], [0.065, 0.1, 0.06]);
+    mesh.ellipsoid(
+      head,
+      m.eyeWhite,
+      [side * 0.135, 0.015, -0.338],
+      [0.058, 0.071, 0.017],
+    );
+    mesh.ellipsoid(
+      head,
+      m.eye,
+      [side * 0.135, 0.011, -0.354],
+      [0.032, 0.048, 0.01],
+    );
+    mesh.ellipsoid(
+      head,
+      m.eyeWhite,
+      [side * 0.128, 0.028, -0.362],
+      [0.009, 0.014, 0.006],
+    );
+    mesh.tube(
+      head,
+      m.hair,
+      [
+        [side * 0.095, 0.102, -0.333],
+        [side * 0.15, 0.115, -0.332],
+        [side * 0.19, 0.097, -0.32],
+      ],
+      0.009,
+      8,
+      4,
+    );
+    mesh.ellipsoid(
+      head,
+      m.blush,
+      [side * 0.21, -0.1, -0.287],
+      [0.055, 0.025, 0.008],
+    );
+  }
+  mesh.ellipsoid(head, m.skin, [0, -0.074, -0.364], [0.038, 0.053, 0.052]);
+  mesh.tube(
+    head,
+    m.blush,
+    [
+      [-0.052, -0.17, -0.326],
+      [0, -0.177, -0.34],
+      [0.052, -0.17, -0.326],
+    ],
+    0.008,
+    10,
+    5,
+  );
+  return [-1, 1].map((side) => {
+    const lock = new THREE.Group();
+    lock.position.set(side * 0.37, -0.12, 0.08);
+    head.add(lock);
+    mesh.ellipsoid(lock, m.hair, [0, -0.08, 0], [0.075, 0.15, 0.08]);
+    return lock;
+  });
+}
+
+function createBow(head, mesh, m) {
+  const knot = new THREE.Group();
+  knot.position.set(0, 0.41, 0.015);
+  head.add(knot);
+  const loops = [-1, 1].map((side) => {
+    const pivot = new THREE.Group();
+    knot.add(pivot);
+    const shape = new THREE.Shape();
+    shape.moveTo(0, 0);
+    shape.bezierCurveTo(side * 0.1, 0.16, side * 0.31, 0.46, side * 0.46, 0.44);
+    shape.bezierCurveTo(
+      side * 0.55,
+      0.42,
+      side * 0.49,
+      0.07,
+      side * 0.34,
+      -0.015,
+    );
+    shape.bezierCurveTo(side * 0.2, -0.05, side * 0.09, -0.025, 0, 0);
+    const geometry = new THREE.ExtrudeGeometry(shape, {
+      depth: 0.055,
+      bevelEnabled: true,
+      bevelSegments: 3,
+      steps: 1,
+      bevelSize: 0.025,
+      bevelThickness: 0.022,
+      curveSegments: 20,
+    });
+    mesh.add(pivot, geometry, m.bow, [0, 0, -0.025]);
+    mesh.tube(
+      pivot,
+      m.bowDark,
+      [
+        [side * 0.055, 0.015, 0.065],
+        [side * 0.22, 0.13, 0.065],
+        [side * 0.36, 0.31, 0.055],
+      ],
+      0.009,
+      16,
+      5,
+    );
+    return pivot;
+  });
+  mesh.ellipsoid(knot, m.bowDark, [0, 0.03, 0], [0.1, 0.105, 0.085]);
+  mesh.ellipsoid(knot, m.bow, [0, 0.04, 0.045], [0.075, 0.08, 0.07]);
+  return { knot, left: loops[0], right: loops[1] };
+}
+
+function createBackpack(spine, mesh, m) {
+  const bag = new THREE.Group();
+  bag.position.set(0, 0.3, 0.28);
+  spine.add(bag);
+  mesh.box(bag, m.leatherDark, [0, 0.07, 0], [0.77, 0.88, 0.3], 0.14);
+  mesh.box(bag, m.leather, [0, 0.07, 0.045], [0.75, 0.85, 0.31], 0.13);
+  mesh.box(bag, m.leatherLight, [0, 0.41, 0.15], [0.77, 0.29, 0.33], 0.11);
+  mesh.box(bag, m.leather, [0, -0.16, 0.26], [0.62, 0.26, 0.12], 0.055);
+  mesh.tube(
+    bag,
+    m.leatherDark,
+    [
+      [-0.31, -0.28, 0.31],
+      [0, -0.3, 0.325],
+      [0.31, -0.28, 0.31],
+    ],
+    0.012,
+    18,
+  );
+  mesh.tube(
+    bag,
+    m.stitch,
+    [
+      [-0.3, -0.055, 0.325],
+      [0, -0.025, 0.335],
+      [0.3, -0.055, 0.325],
+    ],
+    0.008,
+    20,
+  );
+  mesh.tube(
+    bag,
+    m.leatherDark,
+    [
+      [-0.32, 0.31, 0.315],
+      [0, 0.28, 0.34],
+      [0.32, 0.31, 0.315],
+    ],
+    0.013,
+    20,
+  );
+  mesh.tube(
+    bag,
+    m.leatherDark,
+    [
+      [-0.14, 0.53, 0.07],
+      [-0.13, 0.64, 0.06],
+      [0.13, 0.64, 0.06],
+      [0.14, 0.53, 0.07],
+    ],
+    0.031,
+    20,
+  );
+  mesh.box(bag, m.leatherDark, [0, 0.23, 0.335], [0.105, 0.28, 0.034], 0.015);
+  mesh.box(bag, m.brass, [0, 0.16, 0.36], [0.14, 0.105, 0.022], 0.015);
+  mesh.box(bag, m.leatherDark, [0, 0.163, 0.375], [0.08, 0.05, 0.012], 0.007);
+  for (const side of [-1, 1]) {
+    mesh.tube(
+      spine,
+      m.leatherDark,
+      [
+        [side * 0.2, 0.75, 0.27],
+        [side * 0.31, 0.74, 0.02],
+        [side * 0.35, 0.41, -0.35],
+        [side * 0.3, 0.0, -0.05],
+        [side * 0.24, -0.05, 0.27],
+      ],
+      0.043,
+      24,
+    );
+    mesh.tube(
+      spine,
+      m.leatherLight,
+      [
+        [side * 0.2, 0.76, 0.28],
+        [side * 0.32, 0.75, 0.03],
+        [side * 0.36, 0.41, -0.34],
+        [side * 0.31, 0.03, -0.04],
+      ],
+      0.027,
+      22,
+    );
+    mesh.tube(
+      bag,
+      m.leatherDark,
+      [
+        [side * 0.34, -0.29, 0.19],
+        [side * 0.36, 0.04, 0.21],
+        [side * 0.3, 0.45, 0.19],
+      ],
+      0.009,
+      20,
+      5,
+    );
+    for (let i = 0; i < 12; i++) {
+      mesh.ellipsoid(
+        bag,
+        m.stitch,
+        [side * 0.337, -0.27 + i * 0.055, 0.235],
+        [0.007, 0.012, 0.006],
+      );
+    }
+    mesh.box(
+      bag,
+      m.leather,
+      [side * 0.39, -0.04, 0.08],
+      [0.11, 0.29, 0.21],
+      0.04,
+    );
+  }
+  return bag;
+}
+
+function createArms(parent, mesh, m) {
+  return [-1, 1].map((side) => {
+    const upper = new THREE.Group();
+    const lower = new THREE.Group();
+    const hand = new THREE.Group();
+    parent.add(upper, lower, hand);
+    // Unit-length segments are oriented/scaled between joints by update().
+    mesh.ellipsoid(upper, m.navy, [0, 0.49, 0], [0.18, 0.55, 0.18]);
+    mesh.ellipsoid(upper, m.navyLight, [0, 0.92, 0], [0.165, 0.08, 0.165]);
+    mesh.ellipsoid(lower, m.skin, [0, 0.5, 0], [0.079, 0.54, 0.078]);
+    mesh.ellipsoid(hand, m.skin, [0, 0, 0], [0.094, 0.075, 0.12]);
+    for (let i = 0; i < 4; i++) {
+      mesh.tube(
+        hand,
+        m.skin,
+        [
+          [-0.059 + i * 0.035, 0.005, -0.065],
+          [-0.059 + i * 0.035, -0.044, -0.08],
+          [-0.059 + i * 0.035, -0.054, -0.025],
+        ],
+        0.016,
+        8,
+        5,
+      );
+    }
+    mesh.ellipsoid(
+      hand,
+      m.skin,
+      [side * 0.075, 0.015, -0.015],
+      [0.035, 0.035, 0.065],
+    );
+    return { side, upper, lower, hand };
+  });
+}
+
+function createLegs(parent, mesh, m) {
+  return [-1, 1].map((side) => {
+    const thigh = new THREE.Group();
+    const shin = new THREE.Group();
+    const shoe = new THREE.Group();
+    parent.add(thigh, shin, shoe);
+    mesh.ellipsoid(thigh, m.navyDark, [0, 0.49, 0], [0.13, 0.53, 0.14]);
+    mesh.ellipsoid(shin, m.skin, [0, 0.5, 0], [0.073, 0.52, 0.073]);
+    mesh.ellipsoid(shoe, m.shoe, [0, -0.015, -0.035], [0.135, 0.1, 0.22]);
+    mesh.ellipsoid(shoe, m.sole, [0, -0.083, -0.035], [0.13, 0.025, 0.215]);
+    mesh.ellipsoid(shoe, m.skin, [0, 0.051, 0.035], [0.08, 0.021, 0.09]);
+    return { side, thigh, shin, shoe };
+  });
+}
+
+function createBroom(parent, mesh, m) {
+  const frame = new THREE.Group();
+  const brush = new THREE.Group();
+  parent.add(frame);
+  frame.add(brush);
+  brush.position.set(0, 0.16, 1.35);
+  mesh.tube(
+    frame,
+    m.wood,
+    [
+      [0, 0.54, -1.54],
+      [0, 0.47, -0.5],
+      [0, 0.3, 0.6],
+      [0, 0.17, 1.58],
+    ],
+    0.045,
+    36,
+    10,
+  );
+  mesh.tube(
+    frame,
+    m.woodLight,
+    [
+      [0.021, 0.57, -1.53],
+      [0.03, 0.49, -0.4],
+      [0.025, 0.31, 0.7],
+      [0.018, 0.2, 1.57],
+    ],
+    0.006,
+    28,
+    5,
+  );
+  const random = seededRandom(764);
+  for (let i = 0; i < 180; i++) {
+    const angle = random() * Math.PI * 2;
+    const spread = Math.sqrt(random());
+    const length = 1.7 + random() * 0.5;
+    const points = [
+      [Math.cos(angle) * 0.055, Math.sin(angle) * 0.045, 0],
+      [
+        Math.cos(angle) * spread * 0.28,
+        Math.sin(angle) * spread * 0.2 - 0.02,
+        length * 0.45,
+      ],
+      [
+        Math.cos(angle) * spread * 0.39,
+        Math.sin(angle) * spread * 0.26 - 0.12,
+        length * 0.84,
+      ],
+      [
+        Math.cos(angle) * spread * 0.43,
+        Math.sin(angle) * spread * 0.28 - 0.17,
+        length,
+      ],
+    ];
+    mesh.tube(
+      brush,
+      [m.straw, m.strawLight, m.strawDark][i % 3],
+      points,
+      0.007 + random() * 0.008,
+      9,
+      3,
+    );
+  }
+  for (let i = 0; i < 4; i++) {
+    const binding = mesh.add(
+      frame,
+      new THREE.TorusGeometry(0.083 + i * 0.014, 0.014, 8, 24),
+      m.leatherDark,
+      [0, 0.17, 1.37 + i * 0.052],
+    );
+    binding.scale.y = 0.8;
+  }
+  return { frame, brush };
+}
+
+function createCat(parent, mesh, m) {
+  const body = new THREE.Group();
+  const tail = new THREE.Group();
+  parent.add(body);
+  body.position.set(0.13, 0.53, -1.3);
+  body.add(tail);
+  tail.position.set(0.05, 0.05, 0.17);
+  mesh.ellipsoid(body, m.cat, [0, 0.13, 0], [0.14, 0.22, 0.2]);
+  mesh.ellipsoid(body, m.cat, [0, 0.39, -0.065], [0.17, 0.17, 0.15]);
+  for (const side of [-1, 1]) {
+    const ear = mesh.add(body, new THREE.ConeGeometry(0.08, 0.23, 3), m.cat, [
+      side * 0.115,
+      0.56,
+      -0.05,
+    ]);
+    ear.rotation.z = -side * 0.18;
+    mesh.ellipsoid(
+      body,
+      m.catEar,
+      [side * 0.113, 0.57, -0.097],
+      [0.029, 0.068, 0.01],
+    );
+    mesh.ellipsoid(
+      body,
+      m.catEye,
+      [side * 0.068, 0.4, -0.205],
+      [0.042, 0.047, 0.012],
+    );
+    mesh.ellipsoid(
+      body,
+      m.eye,
+      [side * 0.068, 0.4, -0.214],
+      [0.012, 0.037, 0.006],
+    );
+    mesh.ellipsoid(
+      body,
+      m.cat,
+      [side * 0.08, -0.04, -0.12],
+      [0.042, 0.045, 0.08],
+    );
+  }
+  mesh.tube(
+    tail,
+    m.cat,
+    [
+      [0, 0, 0],
+      [0.18, 0.11, 0.12],
+      [0.25, 0.28, 0.12],
+      [0.19, 0.44, 0.08],
+    ],
+    0.029,
+    24,
+    7,
+  );
+  return { body, tail };
+}
+
+function fitSegment(object, start, end, direction) {
+  direction.copy(end).sub(start);
+  object.position.copy(start);
+  object.scale.set(1, direction.length(), 1);
+  object.quaternion.setFromUnitVectors(
+    THREE.Object3D.DEFAULT_UP,
+    direction.normalize(),
+  );
+}
+
+/** Critically damped analytic spring, stable even after a dropped frame. */
+function createSpring() {
+  let value = 0;
+  let velocity = 0;
+  return {
+    step(target, dt, frequency) {
+      const error = value - target;
+      const decay = Math.exp(-frequency * dt);
+      const intermediate = velocity + frequency * error;
+      value = target + (error + intermediate * dt) * decay;
+      velocity = (velocity - frequency * intermediate * dt) * decay;
+      return value;
+    },
+    reset() {
+      value = velocity = 0;
+    },
+  };
+}
+
+function seededRandom(seed) {
+  return () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+}
+
+function bakeRigidPart(parent) {
+  const buckets = new Map();
+  const originals = [];
+  for (const child of parent.children) {
+    if (!child.isMesh || child.userData.articulatedCloth) continue;
+    child.updateMatrix();
+    const geometry = child.geometry.clone().applyMatrix4(child.matrix);
+    const unindexed = geometry.index ? geometry.toNonIndexed() : geometry;
+    if (!buckets.has(child.material)) buckets.set(child.material, []);
+    buckets.get(child.material).push(unindexed);
+    originals.push(child);
+  }
+  for (const child of originals) parent.remove(child);
+  for (const [material, pieces] of buckets) {
+    const geometry = mergeGeometries(pieces);
+    const object = new THREE.Mesh(geometry, material);
+    object.castShadow = object.receiveShadow = true;
+    parent.add(object);
+    for (const piece of pieces) piece.dispose();
+  }
 }

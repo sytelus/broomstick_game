@@ -1,20 +1,594 @@
-import * as THREE from 'three';
-export function createAtmosphere(scene){
- const noisePixels=new Uint8Array(256*256);
- function hash2(x,y){const n=Math.sin(x*127.1+y*311.7)*43758.5453;return n-Math.floor(n);}
- function smoothNoise(x,y){const ix=Math.floor(x),iy=Math.floor(y);let fx=x-ix,fy=y-iy;fx=fx*fx*(3-2*fx);fy=fy*fy*(3-2*fy);return THREE.MathUtils.lerp(THREE.MathUtils.lerp(hash2(ix,iy),hash2(ix+1,iy),fx),THREE.MathUtils.lerp(hash2(ix,iy+1),hash2(ix+1,iy+1),fx),fy);}
- for(let y=0;y<256;y++)for(let x=0;x<256;x++)noisePixels[y*256+x]=(smoothNoise(x/20,y/20)*.6+smoothNoise(x/10,y/10)*.28+smoothNoise(x/5,y/5)*.12)*255;
- const noiseMap=new THREE.DataTexture(noisePixels,256,256,THREE.RedFormat);noiseMap.wrapS=noiseMap.wrapT=THREE.RepeatWrapping;noiseMap.magFilter=noiseMap.minFilter=THREE.LinearFilter;noiseMap.needsUpdate=true;
- const sky=new THREE.Mesh(new THREE.SphereGeometry(900,32,16),new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,uniforms:{noiseMap:{value:noiseMap},top:{value:new THREE.Color('#349bd0')},bottom:{value:new THREE.Color('#dbebca')},night:{value:0},time:{value:0}},vertexShader:`varying vec3 v;void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,fragmentShader:`varying vec3 v;uniform vec3 top;uniform vec3 bottom;uniform float night;uniform float time;uniform sampler2D noiseMap;
-void main(){vec3 n=normalize(v);float h=max(n.y,0.);vec3 col=mix(bottom,top,pow(h,.45));float sun=pow(max(dot(n,normalize(vec3(-.45,.54,-.7))),0.),45.);col+=vec3(1.,.84,.57)*sun*.6*(1.-night);vec2 uv=vec2(atan(n.z,n.x)/6.283185+.5,asin(n.y)/3.14159+.5);float clouds=texture2D(noiseMap,uv*vec2(4.,1.8)+vec2(time*.0005,0)).r;float mask=smoothstep(.54,.72,clouds)*smoothstep(.035,.14,n.y);col=mix(col,mix(vec3(.98,.99,.94),vec3(.22,.23,.36),night),mask*.7);float star=step(.998,fract(sin(dot(floor(n*580.),vec3(127.1,311.7,74.7)))*43758.5453))*night*smoothstep(.02,.2,n.y);col+=star*.7;gl_FragColor=vec4(col,1.);
-#include <tonemapping_fragment>
-#include <colorspace_fragment>
-}` }));scene.add(sky);
- const clouds=new THREE.Group();const geom=new THREE.IcosahedronGeometry(1,2);const mat=new THREE.MeshLambertMaterial({color:'#fffcec',emissive:'#8c9dab',emissiveIntensity:.25});const inst=new THREE.InstancedMesh(geom,mat,180);const o=new THREE.Object3D();let seed=48;function rand(){seed=(seed*16807)%2147483647;return(seed-1)/2147483646;}
- for(let i=0;i<30;i++){const x=(rand()-.5)*680,z=(rand()-.5)*650,y=85+rand()*60,s=7+rand()*10;for(let j=0;j<6;j++){o.position.set(x+(rand()-.5)*s*3,y+(rand()-.5)*s*.5,z+(rand()-.5)*s);o.scale.set(s*(.7+rand()),s*(.4+rand()*.3),s*(.5+rand()*.6));o.updateMatrix();inst.setMatrixAt(i*6+j,o.matrix);}}clouds.add(inst);scene.add(clouds);
- const moon=new THREE.Mesh(new THREE.SphereGeometry(14,32,24),new THREE.MeshBasicMaterial({color:'#fff8d8'}));moon.position.set(95,100,-240);moon.visible=false;scene.add(moon);
- const hemi=new THREE.HemisphereLight('#c4e9fc','#445e28',2.1);scene.add(hemi);const sun=new THREE.DirectionalLight('#fff2c4',2.4);sun.position.set(-40,75,40);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);sun.shadow.camera.left=-38;sun.shadow.camera.right=38;sun.shadow.camera.top=38;sun.shadow.camera.bottom=-38;sun.shadow.camera.near=1;sun.shadow.camera.far=180;sun.shadow.normalBias=.04;sun.shadow.bias=-.00015;scene.add(sun,sun.target);
- const fill=new THREE.DirectionalLight('#cedcff',.5);fill.position.set(50,25,-50);scene.add(fill);
- const configs=[['#258ed4','#b7dbe9','#b0ced1',2.1,2.3,0],['#4398bd','#c8e2de','#a3bdc8',2,2.2,0],['#22697c','#8ac1c4','#397d88',1.7,1.8,0],['#288fc5','#c3dfdc','#a2c8d9',2.2,2.5,0],['#6470ac','#efc8d6','#c0b8d1',2.5,2.4,0],['#0b1539','#5e5479','#3d4967',1.1,.8,1]];
- return {set(index){const c=configs[index];sky.material.uniforms.top.value.set(c[0]);sky.material.uniforms.bottom.value.set(c[1]);sky.material.uniforms.night.value=c[5];scene.fog=new THREE.FogExp2(c[2],index===2?.008:.0029);hemi.intensity=c[3];sun.intensity=c[4];hemi.color.set(index===5?'#9daadd':'#c4e9fc');hemi.groundColor.set(index===5?'#38335b':'#576039');sun.color.set(index===4?'#ffd6bb':index===5?'#b6c9ff':'#fff1ce');mat.emissiveIntensity=index===5?0:.25;mat.color.set(index===5?'#686b93':index===4?'#fff1ee':'#fffdf0');clouds.visible=index===3||index===4||index===5;moon.visible=index===5;},update(t,camera,player){sky.position.copy(camera.position);sky.material.uniforms.time.value=t;clouds.position.z=player.z*.3;sun.position.set(player.x-40,player.y+65,player.z+32);sun.target.position.copy(player);moon.position.z=player.z-270;}};
+import * as THREE from "three";
+import { RGBELoader } from "three/addons/loaders/RGBELoader.js";
+
+const DAYLIGHT_URL = "/assets/daylight.hdr";
+const TAU = Math.PI * 2;
+const DEFAULT_SUN_DIRECTION = new THREE.Vector3(-0.58, 0.72, 0.38).normalize();
+
+// The sun supplies shape and contrast. The HDR and hemisphere only lift shadows.
+const CHAPTER_LIGHTING = [
+  {
+    skyTop: "#258dda",
+    skyHorizon: "#d5e8ed",
+    skyTint: "#ffffff",
+    fog: "#bbd1dc",
+    fogDensity: 0.0018,
+    sun: "#fff1cd",
+    sunIntensity: 3.35,
+    hemisphereIntensity: 0.82,
+    environmentIntensity: 0.38,
+    backgroundIntensity: 0.9,
+  },
+  {
+    skyTop: "#2c94d5",
+    skyHorizon: "#d2e5ec",
+    skyTint: "#f5fbff",
+    fog: "#aecad8",
+    fogDensity: 0.0023,
+    sun: "#fff1d2",
+    sunIntensity: 3.1,
+    hemisphereIntensity: 0.82,
+    environmentIntensity: 0.4,
+    backgroundIntensity: 0.9,
+  },
+  {
+    skyTop: "#185e79",
+    skyHorizon: "#78afbd",
+    skyTint: "#8eb9c4",
+    fog: "#528e9b",
+    fogDensity: 0.008,
+    sun: "#cdeaf1",
+    sunIntensity: 2.3,
+    hemisphereIntensity: 0.6,
+    environmentIntensity: 0.2,
+    backgroundIntensity: 0.45,
+  },
+  {
+    skyTop: "#258cce",
+    skyHorizon: "#d2e7ec",
+    skyTint: "#ffffff",
+    fog: "#bad8e3",
+    fogDensity: 0.0015,
+    sun: "#fff1d4",
+    sunIntensity: 3.5,
+    hemisphereIntensity: 0.75,
+    environmentIntensity: 0.55,
+    backgroundIntensity: 0.95,
+  },
+  {
+    skyTop: "#777ab4",
+    skyHorizon: "#efcbdc",
+    skyTint: "#e1caf4",
+    fog: "#d6c6df",
+    fogDensity: 0.0019,
+    sun: "#ffe0c6",
+    sunIntensity: 3.0,
+    hemisphereIntensity: 0.95,
+    environmentIntensity: 0.28,
+    backgroundIntensity: 0.8,
+  },
+  {
+    skyTop: "#07112d",
+    skyHorizon: "#4c4669",
+    skyTint: "#ffffff",
+    fog: "#313d59",
+    fogDensity: 0.0027,
+    sun: "#a7c5f2",
+    sunIntensity: 1.05,
+    hemisphereIntensity: 0.38,
+    environmentIntensity: 0.035,
+    backgroundIntensity: 0.6,
+  },
+];
+
+function seededRandom(seed) {
+  let state = seed;
+  return () => {
+    state = (1664525 * state + 1013904223) >>> 0;
+    return state / 4294967296;
+  };
+}
+
+function createRadialTexture(size = 128) {
+  const data = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const dx = ((x + 0.5) / size) * 2 - 1;
+      const dy = ((y + 0.5) / size) * 2 - 1;
+      const radius = Math.sqrt(dx * dx + dy * dy);
+      const alpha = Math.pow(Math.max(0, 1 - radius), 2.8);
+      const offset = (y * size + x) * 4;
+      data[offset] = data[offset + 1] = data[offset + 2] = 255;
+      data[offset + 3] = Math.round(alpha * 255);
+    }
+  }
+  const texture = new THREE.DataTexture(data, size, size);
+  texture.needsUpdate = true;
+  texture.magFilter = THREE.LinearFilter;
+  texture.minFilter = THREE.LinearFilter;
+  return texture;
+}
+
+function createMoonTexture() {
+  const size = 256;
+  const random = seededRandom(3719);
+  const craters = Array.from({ length: 54 }, () => ({
+    x: random(),
+    y: random(),
+    radius: 0.015 + random() * 0.09,
+    strength: 0.035 + random() * 0.12,
+  }));
+  const data = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const u = x / size;
+      const v = y / size;
+      let shade = 0.92 + (random() - 0.5) * 0.04;
+      for (const crater of craters) {
+        const distance = Math.hypot(u - crater.x, v - crater.y) / crater.radius;
+        if (distance < 1) shade -= crater.strength * (1 - distance * distance);
+        if (distance > 0.8 && distance < 1.05) shade += crater.strength * 0.3;
+      }
+      const offset = (y * size + x) * 4;
+      data[offset] = Math.round(shade * 255);
+      data[offset + 1] = Math.round(shade * 248);
+      data[offset + 2] = Math.round(shade * 222);
+      data[offset + 3] = 255;
+    }
+  }
+  const texture = new THREE.DataTexture(data, size, size);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+function createSky() {
+  const material = new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    depthWrite: false,
+    fog: false,
+    uniforms: {
+      environment: { value: null },
+      hasEnvironment: { value: false },
+      topColor: { value: new THREE.Color("#258dda") },
+      horizonColor: { value: new THREE.Color("#d5e8ed") },
+      tint: { value: new THREE.Color("#ffffff") },
+      intensity: { value: 0.9 },
+      night: { value: false },
+      sunDirection: { value: DEFAULT_SUN_DIRECTION.clone() },
+    },
+    vertexShader: /* glsl */ `
+      varying vec3 vDirection;
+      void main() {
+        vDirection = position;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      varying vec3 vDirection;
+      uniform sampler2D environment;
+      uniform bool hasEnvironment;
+      uniform bool night;
+      uniform vec3 topColor;
+      uniform vec3 horizonColor;
+      uniform vec3 tint;
+      uniform float intensity;
+      uniform vec3 sunDirection;
+      const float PI = 3.14159265359;
+      void main() {
+        vec3 direction = normalize(vDirection);
+        float height = max(direction.y, 0.0);
+        vec3 color = mix(horizonColor, topColor, pow(height, 0.42));
+        if (hasEnvironment && !night) {
+          vec2 uv = vec2(
+            atan(direction.z, direction.x) / (2.0 * PI) + 0.5,
+            asin(clamp(direction.y, -1.0, 1.0)) / PI + 0.5
+          );
+          color = texture2D(environment, uv).rgb * tint * intensity;
+          float luminance = dot(color, vec3(0.2126, 0.7152, 0.0722));
+          color = max(vec3(0.0), mix(vec3(luminance), color, 1.18));
+          // Hide the photographed ground at the horizon; local terrain and sea
+          // must determine the landscape in every chapter.
+          color = mix(horizonColor * intensity, color, smoothstep(-0.015, 0.065, direction.y));
+        } else if (!night) {
+          float sun = pow(max(dot(direction, sunDirection), 0.0), 350.0);
+          color += vec3(1.0, 0.82, 0.53) * sun * 3.5;
+        }
+        gl_FragColor = vec4(color, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }
+    `,
+  });
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(900, 24, 12), material);
+  sky.name = "Photographic daylight sky";
+  sky.frustumCulled = false;
+  sky.renderOrder = -10;
+  return sky;
+}
+
+function createStars() {
+  const random = seededRandom(913);
+  const positions = [];
+  const colors = [];
+  const color = new THREE.Color();
+  for (let i = 0; i < 1000; i++) {
+    const azimuth = random() * TAU;
+    const elevation = 0.035 + random() * 1.5;
+    const radius = 820;
+    positions.push(
+      Math.cos(azimuth) * Math.cos(elevation) * radius,
+      Math.sin(elevation) * radius,
+      Math.sin(azimuth) * Math.cos(elevation) * radius,
+    );
+    color.setHSL(
+      0.57 + random() * 0.08,
+      0.1 + random() * 0.15,
+      0.55 + random() * 0.4,
+    );
+    colors.push(color.r, color.g, color.b);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute(
+    "position",
+    new THREE.Float32BufferAttribute(positions, 3),
+  );
+  geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+  const material = new THREE.PointsMaterial({
+    vertexColors: true,
+    size: 1.6,
+    sizeAttenuation: false,
+    transparent: true,
+    opacity: 0.85,
+    depthWrite: false,
+    fog: false,
+    blending: THREE.AdditiveBlending,
+  });
+  const stars = new THREE.Points(geometry, material);
+  stars.frustumCulled = false;
+  stars.name = "Distant stars";
+  return stars;
+}
+
+function createLightShafts() {
+  const group = new THREE.Group();
+  group.name = "Forest light shafts";
+  const material = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    uniforms: {
+      color: { value: new THREE.Color("#b2dcea") },
+      opacity: { value: 0.075 },
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      varying vec2 vUv;
+      uniform vec3 color;
+      uniform float opacity;
+      void main() {
+        float across = pow(max(0.0, sin(vUv.x * 3.14159265)), 2.8);
+        float length = smoothstep(0.0, 0.15, vUv.y) * (1.0 - smoothstep(0.55, 1.0, vUv.y));
+        gl_FragColor = vec4(color, across * length * opacity);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }
+    `,
+  });
+  for (let i = 0; i < 6; i++) {
+    const beam = new THREE.Mesh(
+      new THREE.PlaneGeometry(4 + (i % 3) * 1.7, 75),
+      material,
+    );
+    beam.position.set(-28 + i * 11.5, 32, -30 - i * 19);
+    beam.rotation.z = -0.34;
+    beam.renderOrder = 3;
+    group.add(beam);
+  }
+  return group;
+}
+
+function createHaze(texture) {
+  const group = new THREE.Group();
+  group.name = "Valley haze";
+  const material = new THREE.SpriteMaterial({
+    map: texture,
+    color: "#d9e8e7",
+    transparent: true,
+    opacity: 0.14,
+    depthWrite: false,
+    fog: false,
+  });
+  const positions = [
+    [-95, 8, -140, 130, 24],
+    [60, 7, -200, 150, 28],
+    [-55, 10, -270, 190, 36],
+    [110, 15, -310, 180, 42],
+  ];
+  for (const [x, y, z, width, height] of positions) {
+    const sprite = new THREE.Sprite(material);
+    sprite.position.set(x, y, z);
+    sprite.scale.set(width, height, 1);
+    group.add(sprite);
+  }
+  return group;
+}
+
+// Match the photographic sun to the direct light by finding its brightest pixel.
+function findSunDirection(texture) {
+  const { data, width, height } = texture.image;
+  const decode =
+    texture.type === THREE.HalfFloatType
+      ? THREE.DataUtils.fromHalfFloat
+      : (value) => value;
+  let peak = 0;
+  let peakX = width * 0.2;
+  let peakY = height * 0.2;
+  for (let y = 0; y < height; y += 3) {
+    for (let x = 0; x < width; x += 3) {
+      const offset = (y * width + x) * 4;
+      const luminance =
+        decode(data[offset]) * 0.2126 +
+        decode(data[offset + 1]) * 0.7152 +
+        decode(data[offset + 2]) * 0.0722;
+      if (luminance > peak) {
+        peak = luminance;
+        peakX = x;
+        peakY = y;
+      }
+    }
+  }
+  const u = peakX / width;
+  const v = texture.flipY ? 1 - peakY / height : peakY / height;
+  const azimuth = (u - 0.5) * TAU;
+  const elevation = (v - 0.5) * Math.PI;
+  const direction = new THREE.Vector3(
+    Math.cos(elevation) * Math.cos(azimuth),
+    Math.sin(elevation),
+    Math.cos(elevation) * Math.sin(azimuth),
+  );
+  return direction.y > 0.1
+    ? direction.normalize()
+    : DEFAULT_SUN_DIRECTION.clone();
+}
+
+/**
+ * Shared lighting, photographic sky, and atmospheric layers.
+ * Pass a renderer to enable prefiltered HDR illumination. The gradient sky and
+ * direct lights remain usable while the local HDR asset is loading.
+ */
+export function createAtmosphere(scene, renderer = null) {
+  const sky = createSky();
+  const stars = createStars();
+  const radialTexture = createRadialTexture();
+  const haze = createHaze(radialTexture);
+  const shafts = createLightShafts();
+  scene.add(sky, stars, haze, shafts);
+
+  const hemisphere = new THREE.HemisphereLight("#c9e3ff", "#36492b", 0.65);
+  const sun = new THREE.DirectionalLight("#fff1cd", 3.35);
+  const bounce = new THREE.DirectionalLight("#abc8ec", 0.18);
+  sun.name = "Warm directional sunlight";
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.camera.left = sun.shadow.camera.bottom = -29;
+  sun.shadow.camera.right = sun.shadow.camera.top = 29;
+  sun.shadow.camera.near = 1;
+  sun.shadow.camera.far = 190;
+  sun.shadow.normalBias = 0.035;
+  sun.shadow.bias = -0.00008;
+  sun.shadow.radius = 2;
+  scene.add(hemisphere, sun, sun.target, bounce, bounce.target);
+
+  const moon = new THREE.Mesh(
+    new THREE.SphereGeometry(11.5, 32, 24),
+    new THREE.MeshBasicMaterial({
+      map: createMoonTexture(),
+      color: "#fff9e8",
+      toneMapped: false,
+    }),
+  );
+  moon.name = "Moon";
+  const moonHalo = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      map: radialTexture,
+      color: "#b9c7f4",
+      opacity: 0.28,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      fog: false,
+    }),
+  );
+  moonHalo.scale.set(92, 92, 1);
+  scene.add(moon, moonHalo);
+
+  const sunDirection = DEFAULT_SUN_DIRECTION.clone();
+  const sunOffset = new THREE.Vector3();
+  const bounceOffset = new THREE.Vector3(45, 22, -35);
+  const shadowAnchor = new THREE.Vector3();
+  let currentChapter = 0;
+  let quality = "high";
+  let environmentTarget = null;
+  let hdrTexture = null;
+  let disposed = false;
+
+  function applyPreset() {
+    const preset = CHAPTER_LIGHTING[currentChapter];
+    const isNight = currentChapter === 5;
+    const uniforms = sky.material.uniforms;
+    uniforms.topColor.value.set(preset.skyTop);
+    uniforms.horizonColor.value.set(preset.skyHorizon);
+    uniforms.tint.value.set(preset.skyTint);
+    uniforms.intensity.value = preset.backgroundIntensity;
+    uniforms.night.value = isNight;
+
+    scene.fog = new THREE.FogExp2(preset.fog, preset.fogDensity);
+    scene.environmentIntensity = preset.environmentIntensity;
+    sun.color.set(preset.sun);
+    sun.intensity = preset.sunIntensity;
+    hemisphere.color.set(
+      isNight ? "#9eacd7" : currentChapter === 2 ? "#9dcfd9" : "#c9e3ff",
+    );
+    hemisphere.groundColor.set(isNight ? "#232239" : "#36492b");
+    hemisphere.intensity = preset.hemisphereIntensity;
+    bounce.intensity = isNight ? 0.06 : currentChapter === 2 ? 0.12 : 0.18;
+
+    stars.visible = isNight;
+    moon.visible = moonHalo.visible = isNight;
+    shafts.visible = currentChapter === 2 && quality !== "low";
+    haze.visible = [0, 1, 3].includes(currentChapter) && quality !== "low";
+    if (renderer) renderer.shadowMap.needsUpdate = true;
+  }
+
+  const ready = new RGBELoader()
+    .loadAsync(DAYLIGHT_URL)
+    .then((texture) => {
+      if (disposed) {
+        texture.dispose();
+        return false;
+      }
+      hdrTexture = texture;
+      texture.mapping = THREE.EquirectangularReflectionMapping;
+      texture.magFilter = THREE.LinearFilter;
+      texture.minFilter = THREE.LinearFilter;
+      sky.material.uniforms.environment.value = texture;
+      sky.material.uniforms.hasEnvironment.value = true;
+
+      const photographicSun = findSunDirection(texture);
+      // Rotate the photograph so its sun is off-camera to the upper left, matching
+      // the route's warm sidelight and cool foliage shadows in the reference.
+      const currentAzimuth = Math.atan2(photographicSun.z, photographicSun.x);
+      const wantedAzimuth = Math.atan2(
+        DEFAULT_SUN_DIRECTION.z,
+        DEFAULT_SUN_DIRECTION.x,
+      );
+      sky.rotation.y = currentAzimuth - wantedAzimuth;
+      sunDirection
+        .copy(photographicSun)
+        .applyAxisAngle(THREE.Object3D.DEFAULT_UP, sky.rotation.y);
+      sky.material.uniforms.sunDirection.value.copy(photographicSun);
+
+      if (renderer) {
+        const generator = new THREE.PMREMGenerator(renderer);
+        generator.compileEquirectangularShader();
+        environmentTarget = generator.fromEquirectangular(texture);
+        scene.environment = environmentTarget.texture;
+        scene.environmentRotation.y = sky.rotation.y;
+        generator.dispose();
+      }
+      applyPreset();
+      return true;
+    })
+    .catch((error) => {
+      // An optional sky failure must not prevent flight. Callers can inspect the
+      // ready promise's boolean result before dismissing their loading screen.
+      console.warn(
+        "Daylight HDR could not be loaded; using the fallback sky.",
+        error.message,
+      );
+      return false;
+    });
+
+  function setQuality(level) {
+    quality = ["high", "balanced", "low"].includes(level) ? level : "balanced";
+    const resolution =
+      quality === "high" ? 2048 : quality === "balanced" ? 1536 : 1024;
+    if (sun.shadow.mapSize.x !== resolution) {
+      sun.shadow.mapSize.set(resolution, resolution);
+      if (sun.shadow.map) {
+        sun.shadow.map.dispose();
+        sun.shadow.map = null;
+      }
+    }
+    applyPreset();
+  }
+
+  function update(time, camera, player) {
+    sky.position.copy(camera.position);
+    stars.position.copy(camera.position);
+    haze.position.z = player.z * 0.35;
+    shafts.position.z = player.z;
+    if (shafts.visible) {
+      shafts.children[0].material.uniforms.opacity.value =
+        0.065 + Math.sin(time * 0.2) * 0.009;
+    }
+
+    // Quantization keeps the leaf shadows from crawling during small movements.
+    shadowAnchor.set(
+      Math.round(player.x * 8) / 8,
+      Math.max(3, player.y),
+      Math.round((player.z - 10) * 8) / 8,
+    );
+    sunOffset.copy(sunDirection).multiplyScalar(95);
+    if (currentChapter === 5) sunOffset.set(50, 80, -55);
+    sun.position.copy(shadowAnchor).add(sunOffset);
+    sun.target.position.copy(shadowAnchor);
+    bounce.position.copy(player).add(bounceOffset);
+    bounce.target.position.copy(player);
+
+    moon.position.set(
+      camera.position.x + 100,
+      camera.position.y + 105,
+      camera.position.z - 290,
+    );
+    moonHalo.position.copy(moon.position);
+  }
+
+  function dispose() {
+    disposed = true;
+    scene.remove(
+      sky,
+      stars,
+      haze,
+      shafts,
+      hemisphere,
+      sun,
+      sun.target,
+      bounce,
+      bounce.target,
+      moon,
+      moonHalo,
+    );
+    if (scene.environment === environmentTarget?.texture)
+      scene.environment = null;
+    const geometries = new Set();
+    const materials = new Set();
+    for (const object of [sky, stars, haze, shafts, moon, moonHalo]) {
+      object.traverse((child) => {
+        if (child.geometry) geometries.add(child.geometry);
+        if (child.material) materials.add(child.material);
+      });
+    }
+    for (const geometry of geometries) geometry.dispose();
+    for (const material of materials) material.dispose();
+    moon.material.map.dispose();
+    sun.shadow.map?.dispose();
+    environmentTarget?.dispose();
+    hdrTexture?.dispose();
+    radialTexture.dispose();
+  }
+
+  applyPreset();
+  return {
+    ready,
+    set(index) {
+      currentChapter = THREE.MathUtils.clamp(
+        index,
+        0,
+        CHAPTER_LIGHTING.length - 1,
+      );
+      applyPreset();
+    },
+    setQuality,
+    update,
+    dispose,
+  };
 }

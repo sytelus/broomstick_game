@@ -1,48 +1,67 @@
-# Magic Delivery
+# Magic Delivery · broomstick_game
 
-A playable, procedural WebGL reconstruction of the broom-flight sequence shared at https://x.com/askklaus/status/2138261673022804210.
+A playable Three.js broom-flight game inspired by [this cinematic reference](https://x.com/askklaus/status/2138261673022804210). Fly through six environments, collect wind charms, or watch the journey in cinematic mode.
 
-## Run
+The latest visual pass concentrates on the meadow and forest, dense vegetation, daylight lighting, and an articulated rider. The other chapters remain simpler. This is an independent reconstruction, with the fidelity limits described below.
+
+## Clone and run
+
+Use **Node.js 22.12 or newer** and npm. The `.nvmrc` selects Node 22 for people using nvm.
 
 ```sh
-npm install
+git clone https://github.com/sytelus/broomstick_game.git
+cd broomstick_game
+npm ci
 npm run dev
 ```
 
-Open the Vite development server on port 3000. `npm run build` creates a standalone production bundle in `dist`; `npm run preview` serves that bundle on port 3000.
+Open **http://localhost:3000** in a browser with WebGL2 enabled. All runtime textures, generated vegetation cutouts, the daylight environment, and fonts are committed to this repository. A regular Git clone includes them; Git LFS and the reference video are not required.
 
-The Cloud preview is registered to restart automatically when this environment wakes.
+Choose **High** for the most detail, **Balanced** for a lighter rendering load, or **Low** for compatibility. The quality selector remembers your choice on that browser. You can also open `http://localhost:3000/?quality=high` to select a preset explicitly.
 
-## Play
+## Controls
 
-- **W / S** or **↑ / ↓**: rise / dive
-- **A / D** or **← / →**: steer
-- **Shift**: boost
-- **C**: toggle cinematic autopilot
-- **P / Escape**: pause / resume
-- **R**: restart the current chapter
-- **H**: hide / show the interface
-- **M**: toggle ambient wind
+| Input | Action |
+| --- | --- |
+| W / S or ↑ / ↓ | Rise / dive |
+| A / D or ← / → | Steer |
+| Shift | Hold to boost |
+| C | Toggle cinematic autopilot |
+| P / Escape | Pause / resume |
+| R | Restart the current chapter |
+| H | Hide / show the interface |
+| M | Toggle ambient wind |
 
-Touch devices have a drag joystick and a hold-to-boost button. Fly through 24 golden wind charms over six chapters. The journey map lets you visit any chapter. Cinematic mode follows the route without collecting charms.
+Touch screens have a drag joystick and a hold-to-boost button. Collect 24 wind charms across the six chapters. The journey map opens any chapter directly. Restarting a chapter preserves previously collected charms; starting a new adventure resets the score. Cinematic mode follows the route without collecting charms.
 
-## Implementation
+## Build and test
 
-Three.js renders a fully procedural rider, landscape, architecture, sea, sky, and animated details. No video footage is used to render the game. Terrain, foliage, flowers, buildings, and props are batched or instanced. Ambient wind and pickup effects use Web Audio after the sound button is activated. Fonts are served locally.
+```sh
+npm run build
+npm run preview
+```
 
-- `src/main.js`: flight controls, camera, collection, chapters and UI
-- `src/rider.js`: courier, cat, broom and cloth animation
-- `src/meadow.js`: countryside, cottage, flowers and windmill
-- `src/chapters.js`: railway, forest, sea, clouds and city
-- `src/atmosphere.js`: sky, lighting, fog and clouds
-- `src/style.css`: responsive interface
+The production bundle is written to `dist/`. Preview it at **http://localhost:4173**. Serve `dist/` over HTTP at the site root; opening `dist/index.html` directly from the filesystem is not supported. Hosting under a URL subdirectory needs a separate base-path adjustment.
 
-## Reference and scope
+Install the test browser once, then run the functional suite:
 
-The linked clip is a cinematic reference; original code and assets were not available. This is an independently constructed, stylized approximation of its six environments and third-person broom flight, with playable controls and charm collection added. It is not an exact asset-for-asset or frame-for-frame replica. Chapter changes use fades, and the current flight is a guided forward route rather than an unrestricted open world. Only major countryside objects have soft collision handling. The clip's soundtrack is not included; this build uses nonmusical wind effects.
+```sh
+npx playwright install chromium
+npm test
+```
 
-DM Sans and Italiana are from Google Fonts and are licensed under the SIL Open Font License. Three.js and Vite are MIT licensed. See dependency packages for their licenses.
+`npm test` starts its own Vite server on **127.0.0.1:4174**, runs the two focused suites sequentially, and closes the server afterward. Port 4174 must be free. On Linux, Playwright may also require system browser dependencies; its installation error identifies the needed setup. An existing Chromium can be selected with the optional `CHROMIUM_PATH` environment variable.
 
-## Validation
+The checks cover keyboard/touch controls, chapter selection, pause, charm collection, and completion. They bypass GPU draw calls to keep functional testing inexpensive; they do **not** certify image quality or frame rate. Real-render review is separate. Tests write two small JSON reports to the ignored `artifacts/` directory and do not record screenshots or video. CI runs dependency installation and the production build without downloading browsers.
 
-With the development server running, `npm test` runs the desktop/mobile control checks and the collection/completion checks. Set `CHROMIUM_PATH` if Chromium is not at `/usr/bin/chromium`, and `TEST_BASE_URL` for a server other than localhost:3000. The functional tests bypass GPU draw calls to isolate game state and input behavior from software rasterizer performance. Real-render scene screenshots are checked separately. Test reports are written to the ignored `artifacts/` folder.
+## Project guide
+
+- [Architecture and validation](docs/architecture.md): module responsibilities, extension points, and visual-review steps.
+- [Assets and provenance](docs/assets.md): included files, source licenses, and replacement guidance.
+- [Asset manifest](public/assets/sources.json): individual sources for the checked-in images and HDR environment.
+
+## Current limits
+
+The original source code, models, and textures were not available. The meadow, forest, rider, and lighting have received the detailed pass; the railway, ocean, cloud, and city chapters still use simpler scenery. The route advances forward through chapters joined by fades. Collision handling is limited, and the original soundtrack is not included; ambient wind and pickup effects are synthesized locally.
+
+The next substantial fidelity gain would come from authored character animation and detailed environment assets for the remaining chapters. Increasing mesh counts alone will not reproduce the reference's composition, materials, or motion.

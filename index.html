@@ -1,15 +1,224 @@
 <!doctype html>
-<html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/><meta name="theme-color" content="#223f3c"/><meta name="description" content="Take the scenic route. A playable storybook broom flight."/><link rel="icon" href="/favicon.svg"/><title>Magic Delivery — Take the scenic route</title></head>
-<body>
-<canvas id="world" aria-label="Interactive 3D broom flight"></canvas><div class="shade"></div>
-<div id="loading"><div class="loading-mark">✧</div><p>Gathering a little magic</p><div class="loading-track"><span></span></div></div>
-<header><a class="brand" href="#" id="home" aria-label="Magic Delivery home"><span class="brand-mark">✧</span><span>MAGIC DELIVERY<small>A JOURNEY THROUGH THE SKY</small></span></a><div class="toolbar"><button class="icon-button" id="audio" aria-label="Enable ambient sound" title="Ambient sound"><svg viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4z"/><path class="sound-waves" d="M15 8c3 2 3 6 0 8m3-11c5 4 5 10 0 14"/><path class="sound-off" d="m16 10 5 5m0-5-5 5"/></svg></button><button class="icon-button" id="fullscreen" aria-label="Enter fullscreen" title="Fullscreen"><svg viewBox="0 0 24 24"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></svg></button><button class="icon-button" id="help" aria-label="Flight controls" title="Flight controls">?</button></div></header>
-<main id="welcome"><div class="eyebrow"><span></span> THE WIND IS CALLING</div><h1>Magic<br><em>Delivery</em><span class="title-star">✧</span></h1><p>One broom. A boundless sky.<br>Take the scenic route home.</p><div class="start-actions"><button class="primary" id="start">Let’s fly <span>↗</span></button><button class="text-button" id="watch"><span class="play-triangle">▷</span> Watch the journey</button></div><div class="welcome-hint"><span class="key">W</span><span class="key">A</span><span class="key">S</span><span class="key">D</span><span>to fly &nbsp; · &nbsp; <b>SHIFT</b> to soar</span></div></main>
-<div id="intro-note"><span class="fine-line"></span><p>A little magic,<br>wherever you go.</p><span class="note-star">✦</span></div><footer id="welcome-footer"><span>A PLAYABLE WEBGL RECONSTRUCTION</span><button id="explore">Explore the journey <span>↓</span></button><span>01 — 06</span></footer>
-<section id="hud" hidden><div class="location"><span id="chapter-kicker">CHAPTER 01 / 06</span><h2 id="chapter-name">The meadow</h2><p id="chapter-subtitle">Every adventure starts close to home.</p></div><div class="flight-status"><div class="delivery-count"><span class="parcel-icon">◇</span><strong id="collected">0</strong><span>/ 24 wind charms</span></div><button id="pause" class="icon-button" aria-label="Pause flight">Ⅱ</button></div><div id="crosshair"><i></i></div><div id="toast" role="status" aria-live="polite"></div><div class="bottom-hud"><div class="altitude"><strong id="altitude">03</strong><span>METERS UP</span></div><div class="control-strip"><span><b>W S</b> rise / dive</span><span><b>A D</b> steer</span><span><b>SHIFT</b> boost</span><button id="cinematic-toggle">Cinematic <span>C</span></button></div><div class="speed"><strong id="speed">24</strong><span>KM / H</span></div></div><div class="progress-line"><span id="progress"></span></div><button id="chapter-menu" aria-label="Choose a chapter">Journey map <span>⌁</span></button><div id="touch-controls"><div id="joystick"><div></div></div><button id="touch-boost">↑<small>SOAR</small></button></div></section>
-<div id="cinema-caption" hidden><span>THE JOURNEY</span><h2 id="cinema-name">The meadow</h2><button id="take-controls">Take the broom <span>↗</span></button></div><div id="cinema-exit" hidden><button class="glass-button" id="exit-cinema">Exit cinematic <span>C</span></button></div><div id="transition"></div>
-<dialog id="map-dialog"><button class="close-dialog" aria-label="Close journey map">×</button><div class="eyebrow">SIX PLACES. ONE LITTLE ADVENTURE.</div><h2>Follow the wind.</h2><p>Choose somewhere to begin, or let the journey unfold.</p><div class="chapter-grid"></div><div class="dialog-note">Collect the golden wind charms along the way.</div></dialog>
-<dialog id="help-dialog"><button class="close-dialog" aria-label="Close controls">×</button><div class="eyebrow">A QUICK FLYING LESSON</div><h2>Away we go.</h2><p>Your broom carries you forward. You choose the way.</p><dl><div><dt><kbd>W</kbd><kbd>↑</kbd> / <kbd>S</kbd><kbd>↓</kbd></dt><dd>Rise / dive</dd></div><div><dt><kbd>A</kbd><kbd>←</kbd> / <kbd>D</kbd><kbd>→</kbd></dt><dd>Steer left / right</dd></div><div><dt><kbd>SHIFT</kbd></dt><dd>Hold to boost</dd></div><div><dt><kbd>C</kbd></dt><dd>Cinematic flight</dd></div><div><dt><kbd>P</kbd><kbd>ESC</kbd></dt><dd>Pause / resume</dd></div><div><dt><kbd>R</kbd></dt><dd>Restart chapter</dd></div></dl><p class="dialog-note">On a touch screen, drag the left control to fly and hold SOAR to boost. Fly through the golden charms to collect them.</p><button class="primary close-help">Got it <span>↗</span></button></dialog>
-<dialog id="pause-dialog"><div class="eyebrow">TAKE A BREATH</div><h2>The sky can wait.</h2><p>Your next adventure is right where you left it.</p><button class="primary" id="resume">Keep flying <span>↗</span></button><button class="secondary" id="restart">Restart this chapter</button><button class="text-button" id="back-home">Back to the meadow</button></dialog>
-<dialog id="finish-dialog"><div class="finish-star">✧</div><div class="eyebrow">SIGNED, SEALED, DELIVERED</div><h2>A world well traveled.</h2><p>You followed the wind all the way home.</p><div class="finish-score"><strong id="finish-score">0</strong><span>of 24 wind charms found</span></div><button class="primary" id="fly-again">One more adventure <span>↗</span></button><button class="text-button" id="finish-home">Return home</button></dialog>
-<div id="webgl-error" hidden><h1>A little turbulence.</h1><p>This flight needs WebGL. Please enable hardware acceleration in your browser and reload.</p><button onclick="location.reload()">Try again</button></div><script type="module" src="/src/main.js"></script></body></html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#223f3c" />
+    <meta
+      name="description"
+      content="Take the scenic route. A playable storybook broom flight."
+    />
+    <link rel="icon" href="/favicon.svg" />
+    <title>Magic Delivery — Take the scenic route</title>
+  </head>
+  <body>
+    <canvas id="world" aria-label="Interactive 3D broom flight"></canvas>
+    <div class="shade"></div>
+    <div id="loading">
+      <div class="loading-mark">✧</div>
+      <p>Gathering a little magic</p>
+      <div class="loading-track"><span></span></div>
+    </div>
+    <header>
+      <a class="brand" href="#" id="home" aria-label="Magic Delivery home"
+        ><span class="brand-mark">✧</span
+        ><span>MAGIC DELIVERY<small>A JOURNEY THROUGH THE SKY</small></span></a
+      >
+      <div class="toolbar">
+        <label class="quality-control"
+          >Detail<select id="quality" aria-label="Visual quality">
+            <option value="high">High</option>
+            <option value="balanced">Balanced</option>
+            <option value="low">Low</option>
+          </select></label
+        >
+        <button
+          class="icon-button"
+          id="audio"
+          aria-label="Enable ambient sound"
+          title="Ambient sound"
+        >
+          <svg viewBox="0 0 24 24">
+            <path d="M11 5 6 9H3v6h3l5 4z" />
+            <path
+              class="sound-waves"
+              d="M15 8c3 2 3 6 0 8m3-11c5 4 5 10 0 14"
+            />
+            <path class="sound-off" d="m16 10 5 5m0-5-5 5" />
+          </svg></button
+        ><button
+          class="icon-button"
+          id="fullscreen"
+          aria-label="Enter fullscreen"
+          title="Fullscreen"
+        >
+          <svg viewBox="0 0 24 24">
+            <path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5" />
+          </svg></button
+        ><button
+          class="icon-button"
+          id="help"
+          aria-label="Flight controls"
+          title="Flight controls"
+        >
+          ?
+        </button>
+      </div>
+    </header>
+    <main id="welcome">
+      <div class="eyebrow"><span></span> THE WIND IS CALLING</div>
+      <h1>Magic<br /><em>Delivery</em><span class="title-star">✧</span></h1>
+      <p>One broom. A boundless sky.<br />Take the scenic route home.</p>
+      <div class="start-actions">
+        <button class="primary" id="start">Let’s fly <span>↗</span></button
+        ><button class="text-button" id="watch">
+          <span class="play-triangle">▷</span> Watch the journey
+        </button>
+      </div>
+      <div class="welcome-hint">
+        <span class="key">W</span><span class="key">A</span
+        ><span class="key">S</span><span class="key">D</span
+        ><span>to fly &nbsp; · &nbsp; <b>SHIFT</b> to soar</span>
+      </div>
+    </main>
+    <div id="intro-note">
+      <span class="fine-line"></span>
+      <p>A little magic,<br />wherever you go.</p>
+      <span class="note-star">✦</span>
+    </div>
+    <footer id="welcome-footer">
+      <span>A PLAYABLE WEBGL RECONSTRUCTION</span
+      ><button id="explore">Explore the journey <span>↓</span></button
+      ><span>01 — 06</span>
+    </footer>
+    <section id="hud" hidden>
+      <div class="location">
+        <span id="chapter-kicker">CHAPTER 01 / 06</span>
+        <h2 id="chapter-name">The meadow</h2>
+        <p id="chapter-subtitle">Every adventure starts close to home.</p>
+      </div>
+      <div class="flight-status">
+        <div class="delivery-count">
+          <span class="parcel-icon">◇</span><strong id="collected">0</strong
+          ><span>/ 24 wind charms</span>
+        </div>
+        <button id="pause" class="icon-button" aria-label="Pause flight">
+          Ⅱ
+        </button>
+      </div>
+      <div id="crosshair"><i></i></div>
+      <div id="toast" role="status" aria-live="polite"></div>
+      <div class="bottom-hud">
+        <div class="altitude">
+          <strong id="altitude">03</strong><span>METERS UP</span>
+        </div>
+        <div class="control-strip">
+          <span><b>W S</b> rise / dive</span><span><b>A D</b> steer</span
+          ><span><b>SHIFT</b> boost</span
+          ><button id="cinematic-toggle">Cinematic <span>C</span></button>
+        </div>
+        <div class="speed">
+          <strong id="speed">24</strong><span>KM / H</span>
+        </div>
+      </div>
+      <div class="progress-line"><span id="progress"></span></div>
+      <button id="chapter-menu" aria-label="Choose a chapter">
+        Journey map <span>⌁</span>
+      </button>
+      <div id="touch-controls">
+        <div id="joystick"><div></div></div>
+        <button id="touch-boost">↑<small>SOAR</small></button>
+      </div>
+    </section>
+    <div id="cinema-caption" hidden>
+      <span>THE JOURNEY</span>
+      <h2 id="cinema-name">The meadow</h2>
+      <button id="take-controls">Take the broom <span>↗</span></button>
+    </div>
+    <div id="cinema-exit" hidden>
+      <button class="glass-button" id="exit-cinema">
+        Exit cinematic <span>C</span>
+      </button>
+    </div>
+    <div id="transition"></div>
+    <dialog id="map-dialog">
+      <button class="close-dialog" aria-label="Close journey map">×</button>
+      <div class="eyebrow">SIX PLACES. ONE LITTLE ADVENTURE.</div>
+      <h2>Follow the wind.</h2>
+      <p>Choose somewhere to begin, or let the journey unfold.</p>
+      <div class="chapter-grid"></div>
+      <div class="dialog-note">
+        Collect the golden wind charms along the way.
+      </div>
+    </dialog>
+    <dialog id="help-dialog">
+      <button class="close-dialog" aria-label="Close controls">×</button>
+      <div class="eyebrow">A QUICK FLYING LESSON</div>
+      <h2>Away we go.</h2>
+      <p>Your broom carries you forward. You choose the way.</p>
+      <dl>
+        <div>
+          <dt><kbd>W</kbd><kbd>↑</kbd> / <kbd>S</kbd><kbd>↓</kbd></dt>
+          <dd>Rise / dive</dd>
+        </div>
+        <div>
+          <dt><kbd>A</kbd><kbd>←</kbd> / <kbd>D</kbd><kbd>→</kbd></dt>
+          <dd>Steer left / right</dd>
+        </div>
+        <div>
+          <dt><kbd>SHIFT</kbd></dt>
+          <dd>Hold to boost</dd>
+        </div>
+        <div>
+          <dt><kbd>C</kbd></dt>
+          <dd>Cinematic flight</dd>
+        </div>
+        <div>
+          <dt><kbd>P</kbd><kbd>ESC</kbd></dt>
+          <dd>Pause / resume</dd>
+        </div>
+        <div>
+          <dt><kbd>R</kbd></dt>
+          <dd>Restart chapter</dd>
+        </div>
+      </dl>
+      <p class="dialog-note">
+        On a touch screen, drag the left control to fly and hold SOAR to boost.
+        Fly through the golden charms to collect them.
+      </p>
+      <button class="primary close-help">Got it <span>↗</span></button>
+    </dialog>
+    <dialog id="pause-dialog">
+      <div class="eyebrow">TAKE A BREATH</div>
+      <h2>The sky can wait.</h2>
+      <p>Your next adventure is right where you left it.</p>
+      <button class="primary" id="resume">Keep flying <span>↗</span></button
+      ><button class="secondary" id="restart">Restart this chapter</button
+      ><button class="text-button" id="back-home">Back to the meadow</button>
+    </dialog>
+    <dialog id="finish-dialog">
+      <div class="finish-star">✧</div>
+      <div class="eyebrow">SIGNED, SEALED, DELIVERED</div>
+      <h2>A world well traveled.</h2>
+      <p>You followed the wind all the way home.</p>
+      <div class="finish-score">
+        <strong id="finish-score">0</strong><span>of 24 wind charms found</span>
+      </div>
+      <button class="primary" id="fly-again">
+        One more adventure <span>↗</span></button
+      ><button class="text-button" id="finish-home">Return home</button>
+    </dialog>
+    <div id="webgl-error" hidden>
+      <h1>A little turbulence.</h1>
+      <p>
+        This flight needs WebGL. Please enable hardware acceleration in your
+        browser and reload.
+      </p>
+      <button onclick="location.reload()">Try again</button>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
