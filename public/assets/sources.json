@@ -1,0 +1,123 @@
+[
+  {
+    "asset": "aerial_grass_rock",
+    "file": "ground-color.jpg",
+    "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/aerial_grass_rock/aerial_grass_rock_diff_1k.jpg",
+    "license": "CC0-1.0",
+    "bytes": 666655
+  },
+  {
+    "asset": "aerial_grass_rock",
+    "file": "ground-normal.jpg",
+    "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/aerial_grass_rock/aerial_grass_rock_nor_gl_1k.jpg",
+    "license": "CC0-1.0",
+    "bytes": 904956
+  },
+  {
+    "asset": "aerial_grass_rock",
+    "file": "ground-roughness.jpg",
+    "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/aerial_grass_rock/aerial_grass_rock_rough_1k.jpg",
+    "license": "CC0-1.0",
+    "bytes": 362214
+  },
+  {
+    "asset": "forest_ground_04",
+    "file": "path-color.jpg",
+    "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/forest_ground_04/forest_ground_04_diff_1k.jpg",
+    "license": "CC0-1.0",
+    "bytes": 1113899
+  },
+  {
+    "asset": "forest_ground_04",
+    "file": "path-normal.jpg",
+    "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/forest_ground_04/forest_ground_04_nor_gl_1k.jpg",
+    "license": "CC0-1.0",
+    "bytes": 1326812
+  },
+  {
+    "asset": "forest_ground_04",
+    "file": "path-roughness.jpg",
+    "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/forest_ground_04/forest_ground_04_rough_1k.jpg",
+    "license": "CC0-1.0",
+    "bytes": 627507
+  },
+  {
+    "asset": "bark_willow",
+    "file": "bark-color.jpg",
+    "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/bark_willow/bark_willow_diff_1k.jpg",
+    "license": "CC0-1.0",
+    "bytes": 779438
+  },
+  {
+    "asset": "bark_willow",
+    "file": "bark-normal.jpg",
+    "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/bark_willow/bark_willow_nor_gl_1k.jpg",
+    "license": "CC0-1.0",
+    "bytes": 1438304
+  },
+  {
+    "asset": "bark_willow",
+    "file": "bark-roughness.jpg",
+    "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/bark_willow/bark_willow_rough_1k.jpg",
+    "license": "CC0-1.0",
+    "bytes": 372597
+  },
+  {
+    "asset": "kloofendal_48d_partly_cloudy",
+    "file": "daylight.hdr",
+    "source": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/2k/kloofendal_48d_partly_cloudy_2k.hdr",
+    "license": "CC0-1.0"
+  },
+  {
+    "file": "leafy-branch.png",
+    "source": "Generated specifically for broomstick_game using OpenAI image generation",
+    "type": "generated vegetation cutout"
+  },
+  {
+    "file": "meadow-grass.png",
+    "source": "Generated specifically for broomstick_game using OpenAI image generation",
+    "type": "generated vegetation cutout"
+  },
+  {
+    "asset": "stony_dirt_path",
+    "file": "dirt-color.jpg",
+    "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/stony_dirt_path/stony_dirt_path_diff_1k.jpg",
+    "license": "CC0-1.0"
+  },
+  {
+    "asset": "stony_dirt_path",
+    "file": "dirt-normal.jpg",
+    "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/stony_dirt_path/stony_dirt_path_nor_gl_1k.jpg",
+    "license": "CC0-1.0"
+  },
+  {
+    "asset": "stony_dirt_path",
+    "file": "dirt-roughness.jpg",
+    "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/stony_dirt_path/stony_dirt_path_rough_1k.jpg",
+    "license": "CC0-1.0"
+  },
+  {
+    "asset": "plastered_stone_wall",
+    "file": "cottage-color.jpg",
+    "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/plastered_stone_wall/plastered_stone_wall_diff_1k.jpg",
+    "license": "CC0-1.0"
+  },
+  {
+    "asset": "plastered_stone_wall",
+    "file": "cottage-normal.jpg",
+    "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/plastered_stone_wall/plastered_stone_wall_nor_gl_1k.jpg",
+    "license": "CC0-1.0"
+  },
+  {
+    "asset": "clay_roof_tiles",
+    "file": "roof-color.jpg",
+    "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/clay_roof_tiles/clay_roof_tiles_diff_1k.jpg",
+    "license": "CC0-1.0"
+  },
+  {
+    "asset": "clay_roof_tiles",
+    "file": "roof-normal.jpg",
+    "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/clay_roof_tiles/clay_roof_tiles_nor_gl_1k.jpg",
+    "license": "CC0-1.0"
+  }
+]
