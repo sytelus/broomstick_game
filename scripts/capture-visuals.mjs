@@ -54,6 +54,14 @@ try {
       time: "1.5",
     }))
       url.searchParams.set(key, value);
+    for (const key of ["travel", "time", "x", "altitude", "speed"]) {
+      const value = process.env[`CAPTURE_${key.toUpperCase()}`];
+      if (value !== undefined) {
+        if (!Number.isFinite(Number(value)))
+          throw new Error(`Invalid capture ${key}: ${value}`);
+        url.searchParams.set(key, value);
+      }
+    }
     if (process.env.CAPTURE_RENDER === "full")
       url.searchParams.set("render", "full");
     await page.goto(url.href, { waitUntil: "domcontentloaded" });

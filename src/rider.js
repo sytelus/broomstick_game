@@ -17,7 +17,7 @@ export function createRider() {
   body.add(spine);
   spine.position.set(0, 0.78, 0.02);
   spine.add(head);
-  head.position.set(0, 1.06, -0.32);
+  head.position.set(0, 1.14, -0.3);
 
   const materials = createMaterials();
   const mesh = createMeshHelpers();
@@ -34,7 +34,7 @@ export function createRider() {
     spine,
     materials.navyLight,
     [0, 0.72, -0.21],
-    [0.31, 0.075, 0.23],
+    [0.25, 0.045, 0.21],
   );
   mesh.ellipsoid(spine, materials.skin, [0, 0.84, -0.27], [0.12, 0.2, 0.12]);
   const hairLocks = createFaceAndHair(head, mesh, materials);
@@ -124,6 +124,8 @@ export function createRider() {
 
     const breathing = Math.sin(time * 1.8) * 0.012;
     body.position.y = Math.sin(time * 2.3) * 0.018 + liftLag;
+    body.rotation.z = Math.sin(time * 1.35) * (0.007 + wind * 0.009);
+    body.rotation.y = Math.sin(time * 1.1 + 0.7) * wind * 0.012;
     spine.rotation.set(lean + breathing, 0, -bodyBank);
     head.rotation.set(
       headBalance + Math.sin(time * 1.6) * 0.012,
@@ -158,10 +160,10 @@ export function createRider() {
     spine.updateMatrix();
     for (const arm of arms) {
       const side = arm.side;
-      shoulder.set(side * 0.355, 0.62, -0.19).applyMatrix4(spine.matrix);
+      shoulder.set(side * 0.285, 0.62, -0.19).applyMatrix4(spine.matrix);
       hand.set(side * 0.095, 0.49, -1.02 + side * 0.045);
       elbow.set(
-        side * (0.48 + wind * 0.015),
+        side * (0.405 + wind * 0.015),
         0.96 - wind * 0.035,
         -0.54 + Math.sin(time * 2.3 + side) * 0.012,
       );
@@ -177,11 +179,11 @@ export function createRider() {
       const side = leg.side;
       const swing = Math.sin(time * 2.7 + side * 0.8) * (0.012 + wind * 0.025);
       hip.set(side * 0.25, 0.74, 0.06);
-      knee.set(side * 0.43, 0.23 + swing, -0.43);
+      knee.set(side * 0.37, 0.23 + swing, -0.43);
       ankle.set(
-        side * (0.43 + bank * side * 0.03),
-        -0.38 + swing,
-        0.27 + trail * 0.17 + bodyBank * side * 0.11,
+        side * (0.38 + bank * side * 0.03),
+        -0.31 + swing,
+        0.22 + trail * 0.15 + bodyBank * side * 0.11,
       );
       fitSegment(leg.thigh, hip, knee, upperDirection);
       fitSegment(leg.shin, knee, ankle, upperDirection);
@@ -202,8 +204,11 @@ export function createRider() {
     cat.body.rotation.x = Math.sin(time * 2.2) * 0.015;
     cat.tail.rotation.z = Math.sin(time * 1.8) * 0.12 - bank * 0.12;
 
+    skirt.rotation.z =
+      Math.sin(time * 1.4 + 0.4) * (0.018 + wind * 0.025) - bodyBank * 0.12;
+    skirt.rotation.y = Math.sin(time * 0.9) * 0.022;
     cloth.time.value = time;
-    cloth.wind.value = wind;
+    cloth.wind.value = 0.22 + wind * 0.85;
     cloth.bank.value = bank;
     cloth.trail.value = trail;
   }
@@ -216,42 +221,143 @@ function createMaterials() {
   const make = (color, extras = {}) =>
     new THREE.MeshStandardMaterial({
       color,
-      roughness: 0.83,
+      roughness: 0.94,
       metalness: 0,
+      envMapIntensity: 0.32,
       ...extras,
     });
   const clothNormal = createFabricNormal();
-  return {
-    navy: make("#244b7c", {
+  const toonRamp = createToonRamp();
+  const makeToon = (color, extras = {}) =>
+    new THREE.MeshToonMaterial({
+      color,
+      gradientMap: toonRamp,
+      ...extras,
+    });
+  const canvas = createCanvasTexture();
+  const makeCanvas = (color) =>
+    make(color, {
+      map: canvas,
       normalMap: clothNormal,
-      normalScale: new THREE.Vector2(0.14, 0.14),
+      normalScale: new THREE.Vector2(0.2, 0.2),
+      roughness: 1,
+      envMapIntensity: 0.08,
+    });
+  const ink = (color) => {
+    const material = new THREE.MeshBasicMaterial({
+      color,
+      side: THREE.BackSide,
+    });
+    material.userData.outline = true;
+    return material;
+  };
+  return {
+    navy: makeToon("#34558d", {
+      emissive: "#263b66",
+      emissiveIntensity: 0.22,
+      normalMap: clothNormal,
+      normalScale: new THREE.Vector2(0.045, 0.045),
     }),
-    navyLight: make("#335e8f"),
-    navyDark: make("#18365d"),
-    skin: make("#efd0ad", { roughness: 0.69 }),
-    hair: make("#2d2420", { roughness: 0.92 }),
-    hairLight: make("#3a2c26", { roughness: 0.94 }),
-    bow: make("#cf292d", { roughness: 0.7 }),
+    navyLight: makeToon("#3c5d98", {
+      emissive: "#263b66",
+      emissiveIntensity: 0.15,
+    }),
+    navyDark: makeToon("#283e6a", {
+      emissive: "#202e50",
+      emissiveIntensity: 0.15,
+    }),
+    skin: makeToon("#efd0ad"),
+    hair: makeToon("#30251f", { emissive: "#30251f", emissiveIntensity: 0.18 }),
+    hairLight: makeToon("#372b24"),
+    bow: make("#c8272d", { roughness: 1 }),
     bowDark: make("#9e202a"),
-    leather: make("#bc844b"),
-    leatherLight: make("#d2a064"),
-    leatherDark: make("#825532"),
+    leather: makeCanvas("#c99960"),
+    leatherLight: makeCanvas("#d6aa72"),
+    leatherDark: makeCanvas("#805c38"),
     stitch: make("#e4c48b"),
     brass: make("#c6a867", { metalness: 0.55, roughness: 0.4 }),
     eye: make("#241d25"),
     eyeWhite: make("#fff4df"),
     blush: make("#cb8b77"),
-    shoe: make("#9b3540", { roughness: 0.62 }),
+    shoe: makeToon("#9b3540"),
     sole: make("#4f3536"),
     wood: make("#765133"),
     woodLight: make("#b58c55"),
-    straw: make("#cfa769"),
-    strawLight: make("#e9c993"),
-    strawDark: make("#a87e45"),
+    straw: make("#c9a064"),
+    strawLight: make("#d8b57b"),
+    strawDark: make("#ae844c"),
+    hairInk: ink("#241f1c"),
+    bagInk: ink("#63452d"),
+    bowInk: ink("#70242a"),
     cat: make("#20242a", { roughness: 0.8 }),
     catEar: make("#a2767e"),
     catEye: make("#e9dc9d", { emissive: "#b8b367", emissiveIntensity: 0.12 }),
   };
+}
+
+/** Four broad light bands, feathered so cloth stays matte without hard banding. */
+function createToonRamp() {
+  const size = 128;
+  const data = new Uint8Array(size * 4);
+  for (let i = 0; i < size; i++) {
+    const light = i / (size - 1);
+    const step = (edge) =>
+      THREE.MathUtils.smoothstep(light, edge - 0.045, edge + 0.045);
+    const value = Math.round(
+      255 * (0.28 + step(0.36) * 0.24 + step(0.57) * 0.25 + step(0.8) * 0.23),
+    );
+    data.set([value, value, value, 255], i * 4);
+  }
+  const texture = new THREE.DataTexture(data, size, 1);
+  texture.minFilter = texture.magFilter = THREE.LinearFilter;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+/** Small, tileable weave; all canvas detail is generated locally at startup. */
+function createCanvasTexture() {
+  const size = 64;
+  const data = new Uint8Array(size * size * 4);
+  const random = seededRandom(421);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const thread = x % 4 === 0 || y % 4 === 0 ? 10 : 0;
+      const value = Math.round(236 + random() * 18 - thread);
+      data.set([value, value, value, 255], (y * size + x) * 4);
+    }
+  }
+  const texture = new THREE.DataTexture(data, size, size);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(3, 3);
+  texture.magFilter = THREE.LinearFilter;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.generateMipmaps = true;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+/** Inverted hulls stay within rigid pivots and are batched with their parent. */
+function addRigidOutlines(parent, material, width, select) {
+  for (const child of [...parent.children]) {
+    if (!child.isMesh || !select(child)) continue;
+    const geometry = child.geometry.clone();
+    const position = geometry.getAttribute("position");
+    const normal = geometry.getAttribute("normal");
+    for (let i = 0; i < position.count; i++) {
+      position.setXYZ(
+        i,
+        position.getX(i) + normal.getX(i) * width,
+        position.getY(i) + normal.getY(i) * width,
+        position.getZ(i) + normal.getZ(i) * width,
+      );
+    }
+    const outline = new THREE.Mesh(geometry, material);
+    outline.position.copy(child.position);
+    outline.quaternion.copy(child.quaternion);
+    outline.scale.copy(child.scale);
+    parent.add(outline);
+  }
 }
 
 function createFabricNormal() {
@@ -323,7 +429,7 @@ function animatedClothMaterial(baseMaterial, uniforms, skirt) {
   const material = baseMaterial.clone();
   material.side = THREE.DoubleSide;
   material.customProgramCacheKey = () =>
-    skirt ? "courier-skirt-v2" : "courier-tunic-v2";
+    skirt ? "courier-skirt-v3" : "courier-tunic-v3";
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, {
       uClothTime: uniforms.time,
@@ -341,11 +447,12 @@ function animatedClothMaterial(baseMaterial, uniforms, skirt) {
       "#include <begin_vertex>",
       `
       #include <begin_vertex>
-      float hem = ${skirt ? "1.0 - smoothstep(-0.28, 0.72, position.y)" : "1.0 - smoothstep(0.0, 0.65, position.y)"};
-      float phase = uv.x * 31.4159 + uClothTime * 4.8 + position.z * 1.6;
-      transformed.x += hem * (sin(phase) * (0.018 + uClothWind * 0.033) + uClothBank * 0.12);
-      transformed.y += hem * sin(phase * 0.81 + 0.8) * (0.013 + uClothWind * 0.025);
-      transformed.z += hem * (uClothTrail * ${skirt ? "0.16" : "0.025"} + sin(phase * 0.72) * 0.022);
+      float hem = ${skirt ? "1.0 - smoothstep(-0.04, 0.72, position.y)" : "1.0 - smoothstep(0.0, 0.65, position.y)"};
+      float phase = uv.x * 18.8496 + uClothTime * 4.2 + position.z * 1.6;
+      float gust = sin(uClothTime * 1.7 + position.z * 2.0);
+      transformed.x += hem * (sin(phase) * (0.012 + uClothWind * 0.035) + gust * uClothWind * 0.055 + uClothBank * 0.14);
+      transformed.y += hem * sin(phase * 0.81 + 0.8) * (0.012 + uClothWind * 0.045);
+      transformed.z += hem * (uClothTrail * ${skirt ? "0.12" : "0.02"} + sin(phase * 0.72) * 0.025);
     `,
     );
   };
@@ -355,11 +462,12 @@ function animatedClothMaterial(baseMaterial, uniforms, skirt) {
 function createTunic(materials, uniforms) {
   const geometry = ringSurface(
     18,
-    44,
+    48,
     (v, angle) => {
-      const radiusX = 0.28 + Math.sin(v * Math.PI * 0.78) * 0.095;
-      const radiusZ = 0.22 + Math.sin(v * Math.PI) * 0.035;
-      const fold = Math.sin(angle * 9 + v * 2.1) * (0.012 + (1 - v) * 0.013);
+      // Loose shoulders taper into an unbelted waist; folds run into the skirt.
+      const radiusX = 0.275 + Math.sin(v * Math.PI) * 0.045;
+      const radiusZ = 0.22 + Math.sin(v * Math.PI) * 0.018;
+      const fold = Math.sin(angle * 7 + v * 1.8) * (0.008 + (1 - v) * 0.014);
       return [
         Math.cos(angle) * (radiusX + fold),
         v * 0.72,
@@ -378,23 +486,43 @@ function createTunic(materials, uniforms) {
 }
 
 function createSkirt(materials, uniforms) {
-  const geometry = ringSurface(22, 56, (v, angle) => {
-    const width = 0.31 + Math.sin(v * Math.PI * 0.6) * 0.25;
-    const length = 0.26 + v * 0.49;
-    const folds = Math.sin(angle * 9 + v * 2.8) * (0.018 + v * 0.036);
+  const geometry = ringSurface(26, 64, (v, angle) => {
     const front = Math.max(0, -Math.sin(angle));
-    const hemLift =
-      Math.pow(v, 3) * (front * 0.14 + Math.sin(angle * 4 + 0.4) * 0.055);
+    const back = Math.max(0, Math.sin(angle));
+    const side = Math.cos(angle);
+    const fullness = Math.sin(v * Math.PI * 0.69);
+    const width = 0.3 + fullness * 0.28;
+    const depth = 0.25 + fullness * 0.19;
+    // Larger folds and unequal left/right hems make cloth, rather than a tube.
+    // The raised center rear leaves the saddle and bent legs readable in silhouette.
+    const fold =
+      Math.sin(angle * 6 + v * 2.2) * (0.009 + v * 0.044) +
+      Math.sin(angle * 3 - v * 1.4) * v * 0.015;
+    const hem = Math.pow(v, 3);
+    const lift =
+      Math.pow(back, 8) * 0.38 +
+      front * 0.14 +
+      Math.sin(angle * 3 + 0.8) * 0.11 +
+      side * 0.015;
     return [
-      Math.cos(angle) * (width + folds),
-      0.83 - v * 1.12 + hemLift,
-      Math.sin(angle) * (length + folds) + 0.05 + v * 0.35,
+      side * (width + fold) + hem * 0.035,
+      0.83 - v * 1.5 + hem * lift,
+      Math.sin(angle) * (depth + fold) + 0.05 + v * v * 0.26,
     ];
   });
-  const object = new THREE.Mesh(
-    geometry,
-    animatedClothMaterial(materials.navy, uniforms, true),
-  );
+  // Broad color variation suggests painted fabric without shiny microdetail.
+  const colors = [];
+  const uv = geometry.getAttribute("uv");
+  for (let i = 0; i < uv.count; i++) {
+    const a = uv.getX(i) * Math.PI * 2;
+    const v = uv.getY(i);
+    const shade = 0.93 + Math.sin(a * 3 + v * 2) * 0.045;
+    colors.push(shade, shade, shade);
+  }
+  geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+  const material = animatedClothMaterial(materials.navy, uniforms, true);
+  material.vertexColors = true;
+  const object = new THREE.Mesh(geometry, material);
   object.castShadow = object.receiveShadow = true;
   object.userData.articulatedCloth = true;
   return object;
@@ -444,152 +572,240 @@ function ringSurface(rows, sides, position, reverseWinding = false) {
 }
 
 function createFaceAndHair(head, mesh, m) {
-  mesh.ellipsoid(head, m.skin, [0, -0.02, -0.025], [0.38, 0.41, 0.34]);
-  mesh.ellipsoid(head, m.hair, [0, 0.12, 0.045], [0.44, 0.34, 0.39]);
-  // A curved shell replaces the old stack of spherical locks at the back of the bob.
-  const hairGeometry = ringSurface(10, 40, (v, a) => {
+  mesh.ellipsoid(head, m.skin, [0, -0.045, -0.045], [0.345, 0.365, 0.305]);
+  // One continuous bob has a domed crown, cheek-length sides, and uneven tips.
+  // Its contour is more important at play distance than separate spherical locks.
+  const hairGeometry = ringSurface(24, 64, (v, a) => {
     const front = Math.max(0, -Math.sin(a));
-    const radius = 0.37 + Math.sin(v * Math.PI) * 0.07;
-    const y = 0.16 - v * (0.47 - Math.pow(front, 3) * 0.48);
-    const locks = Math.sin(a * 15) * 0.014 * v;
+    const crown = Math.sin((Math.min(v / 0.57, 1) * Math.PI) / 2);
+    const taper = Math.max(0, (v - 0.7) / 0.3);
+    const edge = Math.pow(v, 7);
+    const scallop = Math.sin(a * 9 + 0.5) * 0.015 + Math.sin(a * 5) * 0.01;
+    const radius = Math.max(
+      0.003,
+      crown * (0.452 - taper * 0.145) + scallop * edge,
+    );
     return [
-      Math.cos(a) * (radius + locks),
-      y,
-      Math.sin(a) * (radius * 0.87 + locks) + 0.055,
+      Math.cos(a) * radius + Math.sin(v * Math.PI) * 0.012,
+      0.09 +
+        0.35 * Math.cos(v * Math.PI * 0.7) -
+        0.13 * Math.pow(v, 4) * (1 - Math.pow(front, 5)) +
+        0.31 * Math.pow(v, 5) * Math.pow(front, 5) +
+        edge * (Math.sin(a * 9 + 0.5) * 0.026 + Math.sin(a * 4) * 0.015),
+      Math.sin(a) * radius * 0.88 + 0.045,
     ];
   });
   mesh.add(head, hairGeometry, m.hair);
-  for (let i = 0; i < 13; i++) {
-    const a = 0.1 + (i / 12) * Math.PI * 0.94;
-    mesh.tube(
-      head,
-      i % 4 ? m.hair : m.hairLight,
-      [
-        [Math.cos(a) * 0.32, 0.33, Math.sin(a) * 0.28],
-        [Math.cos(a) * 0.425, 0.02, Math.sin(a) * 0.36 + 0.06],
-        [Math.cos(a) * 0.36, -0.28, Math.sin(a) * 0.31 + 0.07],
-      ],
-      0.012,
-      14,
-      5,
-    );
-  }
+
+  // Tapered overlapping fringe follows the forehead instead of forming bead bangs.
   for (let i = 0; i < 7; i++) {
-    const x = (i - 3) * 0.105;
-    const bang = mesh.ellipsoid(
-      head,
-      i % 3 ? m.hair : m.hairLight,
-      [x, 0.23 - Math.abs(x) * 0.08, -0.28],
-      [0.11, 0.12, 0.095],
+    const x = (i - 3) * 0.095;
+    const tipY = 0.08 + Math.abs(x) * 0.2 + Math.sin(i * 1.9) * 0.025;
+    const curve = new THREE.CubicBezierCurve3(
+      new THREE.Vector3(x * 0.5, 0.35, -0.14),
+      new THREE.Vector3(x * 0.9, 0.3, -0.3),
+      new THREE.Vector3(x + 0.014, 0.19, -0.356),
+      new THREE.Vector3(x - 0.025, tipY, -0.328),
     );
-    bang.rotation.z = -0.2 + i * 0.045;
+    mesh.add(
+      head,
+      curvedRibbon(curve, 0.1, 16, 6),
+      i % 3 ? m.hair : m.hairLight,
+    );
   }
   for (const side of [-1, 1]) {
-    mesh.ellipsoid(head, m.skin, [side * 0.365, -0.045, 0], [0.065, 0.1, 0.06]);
+    mesh.ellipsoid(
+      head,
+      m.skin,
+      [side * 0.332, -0.065, -0.015],
+      [0.057, 0.085, 0.055],
+    );
     mesh.ellipsoid(
       head,
       m.eyeWhite,
-      [side * 0.135, 0.015, -0.338],
-      [0.058, 0.071, 0.017],
+      [side * 0.125, 0.0, -0.322],
+      [0.053, 0.066, 0.012],
     );
     mesh.ellipsoid(
       head,
       m.eye,
-      [side * 0.135, 0.011, -0.354],
-      [0.032, 0.048, 0.01],
+      [side * 0.125, -0.005, -0.333],
+      [0.031, 0.047, 0.008],
     );
     mesh.ellipsoid(
       head,
       m.eyeWhite,
-      [side * 0.128, 0.028, -0.362],
-      [0.009, 0.014, 0.006],
+      [side * 0.117, 0.013, -0.34],
+      [0.008, 0.012, 0.004],
     );
     mesh.tube(
       head,
       m.hair,
       [
-        [side * 0.095, 0.102, -0.333],
-        [side * 0.15, 0.115, -0.332],
-        [side * 0.19, 0.097, -0.32],
+        [side * 0.085, 0.087, -0.316],
+        [side * 0.14, 0.098, -0.316],
+        [side * 0.177, 0.085, -0.306],
       ],
-      0.009,
+      0.008,
       8,
       4,
     );
     mesh.ellipsoid(
       head,
       m.blush,
-      [side * 0.21, -0.1, -0.287],
-      [0.055, 0.025, 0.008],
+      [side * 0.2, -0.11, -0.27],
+      [0.045, 0.019, 0.005],
     );
   }
-  mesh.ellipsoid(head, m.skin, [0, -0.074, -0.364], [0.038, 0.053, 0.052]);
+  mesh.ellipsoid(head, m.skin, [0, -0.084, -0.337], [0.031, 0.043, 0.039]);
   mesh.tube(
     head,
     m.blush,
     [
-      [-0.052, -0.17, -0.326],
-      [0, -0.177, -0.34],
-      [0.052, -0.17, -0.326],
+      [-0.045, -0.17, -0.305],
+      [0, -0.176, -0.315],
+      [0.045, -0.17, -0.305],
     ],
-    0.008,
+    0.006,
     10,
     5,
   );
+
+  addRigidOutlines(
+    head,
+    m.hairInk,
+    0.006,
+    (object) => object.geometry === hairGeometry,
+  );
   return [-1, 1].map((side) => {
     const lock = new THREE.Group();
-    lock.position.set(side * 0.37, -0.12, 0.08);
+    lock.position.set(side * 0.355, -0.04, -0.045);
     head.add(lock);
-    mesh.ellipsoid(lock, m.hair, [0, -0.08, 0], [0.075, 0.15, 0.08]);
+    const curve = new THREE.CubicBezierCurve3(
+      new THREE.Vector3(0, 0.12, 0),
+      new THREE.Vector3(side * 0.045, -0.01, 0.015),
+      new THREE.Vector3(side * 0.04, -0.18, 0.055),
+      new THREE.Vector3(-side * 0.015, -0.27, 0.08),
+    );
+    mesh.add(lock, curvedRibbon(curve, 0.09, 16, 6), m.hair);
     return lock;
   });
 }
 
+/** A convex, tapered strip for broad hair locks and woven straw bundles. */
+function curvedRibbon(curve, halfWidth, rows = 16, sides = 6) {
+  const positions = [],
+    uvs = [],
+    indices = [];
+  for (let row = 0; row <= rows; row++) {
+    const v = row / rows;
+    const center = curve.getPoint(v);
+    const width = halfWidth * Math.pow(Math.max(0.003, 1 - v), 0.55);
+    for (let column = 0; column <= sides; column++) {
+      const u = column / sides;
+      const cross = u * 2 - 1;
+      positions.push(
+        center.x + cross * width,
+        center.y,
+        center.z - (1 - cross * cross) * halfWidth * 0.24,
+      );
+      uvs.push(u, v);
+      if (row < rows && column < sides) {
+        const n = row * (sides + 1) + column;
+        indices.push(
+          n,
+          n + 1,
+          n + sides + 1,
+          n + 1,
+          n + sides + 2,
+          n + sides + 1,
+        );
+      }
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute(
+    "position",
+    new THREE.Float32BufferAttribute(positions, 3),
+  );
+  geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
 function createBow(head, mesh, m) {
   const knot = new THREE.Group();
-  knot.position.set(0, 0.41, 0.015);
+  knot.position.set(0, 0.4, 0.015);
   head.add(knot);
   const loops = [-1, 1].map((side) => {
     const pivot = new THREE.Group();
     knot.add(pivot);
+    const height = side < 0 ? 0.44 : 0.36;
     const shape = new THREE.Shape();
     shape.moveTo(0, 0);
-    shape.bezierCurveTo(side * 0.1, 0.16, side * 0.31, 0.46, side * 0.46, 0.44);
     shape.bezierCurveTo(
-      side * 0.55,
-      0.42,
-      side * 0.49,
-      0.07,
-      side * 0.34,
+      side * 0.1,
+      0.13,
+      side * 0.22,
+      height,
+      side * 0.36,
+      height,
+    );
+    shape.bezierCurveTo(
+      side * 0.43,
+      height * 0.95,
+      side * 0.42,
+      0.08,
+      side * 0.28,
       -0.015,
     );
-    shape.bezierCurveTo(side * 0.2, -0.05, side * 0.09, -0.025, 0, 0);
+    shape.bezierCurveTo(side * 0.18, -0.045, side * 0.06, -0.02, 0, 0);
     const geometry = new THREE.ExtrudeGeometry(shape, {
-      depth: 0.055,
+      depth: 0.025,
       bevelEnabled: true,
-      bevelSegments: 3,
+      bevelSegments: 2,
       steps: 1,
-      bevelSize: 0.025,
-      bevelThickness: 0.022,
+      bevelSize: 0.014,
+      bevelThickness: 0.012,
       curveSegments: 20,
     });
-    mesh.add(pivot, geometry, m.bow, [0, 0, -0.025]);
+    const positions = geometry.getAttribute("position");
+    for (let i = 0; i < positions.count; i++) {
+      const x = positions.getX(i),
+        y = positions.getY(i);
+      // Pinching and bending the loops gives the ribbon a woven fabric silhouette.
+      positions.setZ(
+        i,
+        positions.getZ(i) +
+          Math.sin(Math.abs(x) * 7.5) * Math.cos(y * 8) * 0.055 -
+          y * 0.08,
+      );
+    }
+    geometry.computeVertexNormals();
+    mesh.add(pivot, geometry, m.bow, [0, 0, -0.02]);
     mesh.tube(
       pivot,
       m.bowDark,
       [
-        [side * 0.055, 0.015, 0.065],
-        [side * 0.22, 0.13, 0.065],
-        [side * 0.36, 0.31, 0.055],
+        [side * 0.045, 0.012, 0.035],
+        [side * 0.17, 0.09, 0.065],
+        [side * 0.27, 0.22, 0.027],
       ],
-      0.009,
-      16,
-      5,
+      0.006,
+      12,
+      4,
+    );
+    addRigidOutlines(
+      pivot,
+      m.bowInk,
+      0.006,
+      (object) => object.geometry === geometry,
     );
     return pivot;
   });
-  mesh.ellipsoid(knot, m.bowDark, [0, 0.03, 0], [0.1, 0.105, 0.085]);
-  mesh.ellipsoid(knot, m.bow, [0, 0.04, 0.045], [0.075, 0.08, 0.07]);
+  mesh.ellipsoid(knot, m.bowDark, [0, 0.025, 0], [0.086, 0.075, 0.057]);
+  mesh.ellipsoid(knot, m.bow, [0, 0.03, 0.04], [0.067, 0.061, 0.039]);
   return { knot, left: loops[0], right: loops[1] };
 }
 
@@ -597,112 +813,176 @@ function createBackpack(spine, mesh, m) {
   const bag = new THREE.Group();
   bag.position.set(0, 0.3, 0.28);
   spine.add(bag);
-  mesh.box(bag, m.leatherDark, [0, 0.07, 0], [0.77, 0.88, 0.3], 0.14);
-  mesh.box(bag, m.leather, [0, 0.07, 0.045], [0.75, 0.85, 0.31], 0.13);
-  mesh.box(bag, m.leatherLight, [0, 0.41, 0.15], [0.77, 0.29, 0.33], 0.11);
-  mesh.box(bag, m.leather, [0, -0.16, 0.26], [0.62, 0.26, 0.12], 0.055);
+  // Soft canvas volume: wide rounded bottom, narrower arched shoulders, real pockets.
+  const shell = new RoundedBoxGeometry(0.92, 0.88, 0.36, 5, 0.16);
+  const positions = shell.getAttribute("position");
+  for (let i = 0; i < positions.count; i++) {
+    const x = positions.getX(i),
+      y = positions.getY(i),
+      z = positions.getZ(i);
+    positions.setX(i, x * (1 - Math.max(0, y) * 0.22));
+    positions.setY(i, y - 0.022 * Math.cos(x * 6));
+    positions.setZ(i, z + Math.max(0, z) * 0.12 * Math.cos(x * 5));
+  }
+  shell.computeVertexNormals();
+  mesh.add(bag, shell, m.leather, [0, 0.055, 0.05]);
+  const flap = new THREE.Shape();
+  flap.moveTo(-0.365, 0.23);
+  flap.bezierCurveTo(-0.39, 0.4, -0.27, 0.49, 0, 0.49);
+  flap.bezierCurveTo(0.27, 0.49, 0.39, 0.4, 0.365, 0.23);
+  flap.bezierCurveTo(0.2, 0.18, -0.2, 0.18, -0.365, 0.23);
+  const flapGeometry = new THREE.ExtrudeGeometry(flap, {
+    depth: 0.075,
+    bevelEnabled: true,
+    bevelSize: 0.022,
+    bevelThickness: 0.022,
+    bevelSegments: 3,
+    steps: 1,
+    curveSegments: 20,
+  });
+  mesh.add(bag, flapGeometry, m.leatherLight, [0, 0, 0.18]);
   mesh.tube(
     bag,
     m.leatherDark,
     [
-      [-0.31, -0.28, 0.31],
-      [0, -0.3, 0.325],
-      [0.31, -0.28, 0.31],
+      [-0.35, 0.25, 0.26],
+      [-0.2, 0.205, 0.275],
+      [0, 0.195, 0.28],
+      [0.2, 0.205, 0.275],
+      [0.35, 0.25, 0.26],
     ],
-    0.012,
-    18,
+    0.009,
+    24,
+    5,
   );
+
+  // Two upper patch pockets and a wider lower compartment are visible from chase view.
+  for (const side of [-1, 1]) {
+    mesh.box(
+      bag,
+      m.leatherDark,
+      [side * 0.19, 0.09, 0.244],
+      [0.335, 0.26, 0.05],
+      0.057,
+    );
+    mesh.box(
+      bag,
+      m.leatherLight,
+      [side * 0.19, 0.1, 0.268],
+      [0.31, 0.235, 0.058],
+      0.05,
+    );
+    mesh.tube(
+      bag,
+      m.leather,
+      [
+        [side * 0.19 - 0.12, 0.19, 0.302],
+        [side * 0.19, 0.175, 0.307],
+        [side * 0.19 + 0.12, 0.19, 0.302],
+      ],
+      0.009,
+      12,
+      5,
+    );
+    mesh.box(
+      bag,
+      m.leather,
+      [side * 0.437, -0.02, 0.065],
+      [0.11, 0.27, 0.24],
+      0.045,
+    );
+  }
+  mesh.box(bag, m.leatherDark, [0, -0.23, 0.227], [0.81, 0.28, 0.095], 0.075);
+  mesh.box(bag, m.leather, [0, -0.22, 0.258], [0.78, 0.25, 0.1], 0.069);
   mesh.tube(
     bag,
     m.stitch,
     [
-      [-0.3, -0.055, 0.325],
-      [0, -0.025, 0.335],
-      [0.3, -0.055, 0.325],
+      [-0.34, -0.13, 0.31],
+      [0, -0.115, 0.32],
+      [0.34, -0.13, 0.31],
     ],
-    0.008,
-    20,
+    0.006,
+    24,
+    5,
   );
   mesh.tube(
     bag,
     m.leatherDark,
     [
-      [-0.32, 0.31, 0.315],
-      [0, 0.28, 0.34],
-      [0.32, 0.31, 0.315],
+      [-0.35, -0.33, 0.22],
+      [-0.43, -0.2, 0.2],
+      [-0.41, 0.28, 0.18],
+      [-0.28, 0.46, 0.17],
+      [0, 0.49, 0.17],
+      [0.28, 0.46, 0.17],
+      [0.41, 0.28, 0.18],
+      [0.43, -0.2, 0.2],
+      [0.35, -0.33, 0.22],
     ],
-    0.013,
-    20,
+    0.009,
+    48,
+    5,
   );
   mesh.tube(
     bag,
     m.leatherDark,
     [
-      [-0.14, 0.53, 0.07],
-      [-0.13, 0.64, 0.06],
-      [0.13, 0.64, 0.06],
-      [0.14, 0.53, 0.07],
+      [-0.12, 0.48, 0.07],
+      [-0.12, 0.59, 0.06],
+      [0.12, 0.59, 0.06],
+      [0.12, 0.48, 0.07],
     ],
-    0.031,
+    0.024,
     20,
+    6,
   );
-  mesh.box(bag, m.leatherDark, [0, 0.23, 0.335], [0.105, 0.28, 0.034], 0.015);
-  mesh.box(bag, m.brass, [0, 0.16, 0.36], [0.14, 0.105, 0.022], 0.015);
-  mesh.box(bag, m.leatherDark, [0, 0.163, 0.375], [0.08, 0.05, 0.012], 0.007);
   for (const side of [-1, 1]) {
     mesh.tube(
       spine,
       m.leatherDark,
       [
-        [side * 0.2, 0.75, 0.27],
-        [side * 0.31, 0.74, 0.02],
-        [side * 0.35, 0.41, -0.35],
-        [side * 0.3, 0.0, -0.05],
-        [side * 0.24, -0.05, 0.27],
+        [side * 0.2, 0.75, 0.23],
+        [side * 0.25, 0.76, -0.03],
+        [side * 0.27, 0.43, -0.32],
+        [side * 0.25, 0.04, -0.17],
+        [side * 0.24, -0.04, 0.24],
       ],
-      0.043,
+      0.037,
       24,
+      6,
     );
     mesh.tube(
       spine,
       m.leatherLight,
       [
-        [side * 0.2, 0.76, 0.28],
-        [side * 0.32, 0.75, 0.03],
-        [side * 0.36, 0.41, -0.34],
-        [side * 0.31, 0.03, -0.04],
+        [side * 0.2, 0.76, 0.24],
+        [side * 0.25, 0.77, -0.03],
+        [side * 0.28, 0.43, -0.325],
+        [side * 0.26, 0.05, -0.17],
       ],
-      0.027,
+      0.023,
       22,
-    );
-    mesh.tube(
-      bag,
-      m.leatherDark,
-      [
-        [side * 0.34, -0.29, 0.19],
-        [side * 0.36, 0.04, 0.21],
-        [side * 0.3, 0.45, 0.19],
-      ],
-      0.009,
-      20,
       5,
     );
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < 9; i++) {
       mesh.ellipsoid(
         bag,
         m.stitch,
-        [side * 0.337, -0.27 + i * 0.055, 0.235],
-        [0.007, 0.012, 0.006],
+        [side * 0.397, -0.25 + i * 0.065, 0.23],
+        [0.005, 0.01, 0.004],
       );
     }
-    mesh.box(
-      bag,
-      m.leather,
-      [side * 0.39, -0.04, 0.08],
-      [0.11, 0.29, 0.21],
-      0.04,
-    );
   }
+  addRigidOutlines(
+    bag,
+    m.bagInk,
+    0.006,
+    (object) =>
+      (object.material === m.leather || object.material === m.leatherLight) &&
+      (object.geometry.type === "RoundedBoxGeometry" ||
+        object.geometry.type === "ExtrudeGeometry"),
+  );
   return bag;
 }
 
@@ -713,8 +993,22 @@ function createArms(parent, mesh, m) {
     const hand = new THREE.Group();
     parent.add(upper, lower, hand);
     // Unit-length segments are oriented/scaled between joints by update().
-    mesh.ellipsoid(upper, m.navy, [0, 0.49, 0], [0.18, 0.55, 0.18]);
-    mesh.ellipsoid(upper, m.navyLight, [0, 0.92, 0], [0.165, 0.08, 0.165]);
+    const sleeve = ringSurface(
+      12,
+      32,
+      (v, angle) => {
+        const radius = 0.13 + Math.sin(v * Math.PI) * 0.032 - v * 0.012;
+        const fold = Math.sin(angle * 5 + v) * 0.009;
+        return [
+          Math.cos(angle) * (radius + fold),
+          0.02 + v * 0.78,
+          Math.sin(angle) * (radius + fold),
+        ];
+      },
+      true,
+    );
+    mesh.add(upper, sleeve, m.navy);
+    mesh.ellipsoid(upper, m.skin, [0, 0.87, 0], [0.078, 0.17, 0.078]);
     mesh.ellipsoid(lower, m.skin, [0, 0.5, 0], [0.079, 0.54, 0.078]);
     mesh.ellipsoid(hand, m.skin, [0, 0, 0], [0.094, 0.075, 0.12]);
     for (let i = 0; i < 4; i++) {
@@ -749,8 +1043,8 @@ function createLegs(parent, mesh, m) {
     parent.add(thigh, shin, shoe);
     mesh.ellipsoid(thigh, m.navyDark, [0, 0.49, 0], [0.13, 0.53, 0.14]);
     mesh.ellipsoid(shin, m.skin, [0, 0.5, 0], [0.073, 0.52, 0.073]);
-    mesh.ellipsoid(shoe, m.shoe, [0, -0.015, -0.035], [0.135, 0.1, 0.22]);
-    mesh.ellipsoid(shoe, m.sole, [0, -0.083, -0.035], [0.13, 0.025, 0.215]);
+    mesh.ellipsoid(shoe, m.shoe, [0, -0.015, -0.035], [0.115, 0.09, 0.205]);
+    mesh.ellipsoid(shoe, m.sole, [0, -0.083, -0.035], [0.112, 0.022, 0.2]);
     mesh.ellipsoid(shoe, m.skin, [0, 0.051, 0.035], [0.08, 0.021, 0.09]);
     return { side, thigh, shin, shoe };
   });
@@ -789,47 +1083,106 @@ function createBroom(parent, mesh, m) {
     5,
   );
   const random = seededRandom(764);
-  for (let i = 0; i < 180; i++) {
+  // Overlapping flat bundles fill the fan, with finer fibers only along the edge.
+  // Every strand widens away from the binding and ends in an uneven sweeping tip.
+  for (let i = 0; i < 72; i++) {
     const angle = random() * Math.PI * 2;
     const spread = Math.sqrt(random());
-    const length = 1.7 + random() * 0.5;
-    const points = [
-      [Math.cos(angle) * 0.055, Math.sin(angle) * 0.045, 0],
-      [
-        Math.cos(angle) * spread * 0.28,
-        Math.sin(angle) * spread * 0.2 - 0.02,
-        length * 0.45,
-      ],
-      [
-        Math.cos(angle) * spread * 0.39,
-        Math.sin(angle) * spread * 0.26 - 0.12,
-        length * 0.84,
-      ],
-      [
-        Math.cos(angle) * spread * 0.43,
-        Math.sin(angle) * spread * 0.28 - 0.17,
-        length,
-      ],
-    ];
+    const length = 2.25 + random() * 0.45;
+    const x = Math.cos(angle) * spread;
+    const y = Math.sin(angle) * spread;
+    const curve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(x * 0.07, y * 0.05, 0),
+      new THREE.Vector3(x * 0.19, y * 0.12 - 0.02, length * 0.3),
+      new THREE.Vector3(x * 0.4, y * 0.21 - 0.23, length * 0.69),
+      new THREE.Vector3(x * 0.54 + 0.035, y * 0.25 - 0.6, length),
+    ]);
+    const geometry = taperedBundle(curve, 0.04 + random() * 0.025);
+    mesh.add(
+      brush,
+      geometry,
+      [m.straw, m.straw, m.strawLight, m.strawDark][i % 4],
+    );
+  }
+  for (let i = 0; i < 52; i++) {
+    const angle = random() * Math.PI * 2;
+    const spread = 0.7 + random() * 0.3;
+    const length = 2.25 + random() * 0.52;
+    const x = Math.cos(angle) * spread,
+      y = Math.sin(angle) * spread;
     mesh.tube(
       brush,
-      [m.straw, m.strawLight, m.strawDark][i % 3],
-      points,
-      0.007 + random() * 0.008,
-      9,
+      i % 3 ? m.straw : m.strawLight,
+      [
+        [x * 0.06, y * 0.045, 0.01],
+        [x * 0.25, y * 0.15 - 0.035, length * 0.45],
+        [x * 0.44, y * 0.23 - 0.34, length * 0.82],
+        [x * 0.56 + 0.04, y * 0.26 - 0.61, length],
+      ],
+      0.004,
+      13,
       3,
     );
   }
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 3; i++) {
     const binding = mesh.add(
       frame,
-      new THREE.TorusGeometry(0.083 + i * 0.014, 0.014, 8, 24),
+      new THREE.TorusGeometry(0.081 + i * 0.008, 0.012, 8, 24),
       m.leatherDark,
-      [0, 0.17, 1.37 + i * 0.052],
+      [0, 0.17, 1.38 + i * 0.055],
     );
-    binding.scale.y = 0.8;
+    binding.scale.y = 0.78;
   }
+
   return { frame, brush };
+}
+
+/** Curved, flattened straw sheaves; tapering avoids blunt cylindrical bristles. */
+function taperedBundle(curve, width) {
+  const rows = 18,
+    sides = 5;
+  const frames = curve.computeFrenetFrames(rows, false);
+  const positions = [],
+    uvs = [],
+    indices = [];
+  const point = new THREE.Vector3();
+  for (let row = 0; row <= rows; row++) {
+    const v = row / rows;
+    const center = curve.getPointAt(v);
+    const radius =
+      width *
+      (0.22 + Math.sin(v * Math.PI) * 0.85) *
+      (1 - Math.pow(v, 12) * 0.92);
+    for (let side = 0; side <= sides; side++) {
+      const angle = (side / sides) * Math.PI * 2;
+      point
+        .copy(center)
+        .addScaledVector(frames.normals[row], Math.cos(angle) * radius)
+        .addScaledVector(frames.binormals[row], Math.sin(angle) * radius * 0.4);
+      positions.push(point.x, point.y, point.z);
+      uvs.push(side / sides, v);
+      if (row < rows && side < sides) {
+        const n = row * (sides + 1) + side;
+        indices.push(
+          n,
+          n + 1,
+          n + sides + 1,
+          n + 1,
+          n + sides + 2,
+          n + sides + 1,
+        );
+      }
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute(
+    "position",
+    new THREE.Float32BufferAttribute(positions, 3),
+  );
+  geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
 }
 
 function createCat(parent, mesh, m) {
@@ -941,7 +1294,7 @@ function bakeRigidPart(parent) {
   for (const [material, pieces] of buckets) {
     const geometry = mergeGeometries(pieces);
     const object = new THREE.Mesh(geometry, material);
-    object.castShadow = object.receiveShadow = true;
+    object.castShadow = object.receiveShadow = !material.userData.outline;
     parent.add(object);
     for (const piece of pieces) piece.dispose();
   }

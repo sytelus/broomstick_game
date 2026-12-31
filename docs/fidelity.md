@@ -16,6 +16,8 @@ Available chapter names are `meadow`, `railway`, `forest`, `coast`, `clouds`, an
 
 `CHROMIUM_PATH` can select an existing Chromium. `CAPTURE_RENDER=full` forces the full rendering pipeline even on software WebGL, and may be slow. `CAPTURE_DIR` selects the output folder. The JSON records the actual rendering path, camera, quality, viewport, and scene state so compatibility captures are not mistaken for hardware performance measurements.
 
+Set `CAPTURE_TRAVEL`, `CAPTURE_ALTITUDE`, `CAPTURE_X`, `CAPTURE_TIME`, or `CAPTURE_SPEED` to review a specific pose. For example, `CAPTURE_TRAVEL=190 CAPTURE_ALTITUDE=8 npm run capture -- city` checks the street-level racing section.
+
 An equivalent browser URL is:
 
 ```

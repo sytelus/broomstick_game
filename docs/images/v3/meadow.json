@@ -1,0 +1,38 @@
+{
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "state": {
+    "mode": "play",
+    "chapter": 0,
+    "travel": 0,
+    "time": 1.5,
+    "x": 0,
+    "y": 2.7,
+    "speed": 9.5,
+    "paused": true,
+    "collected": 0,
+    "drawCalls": 286,
+    "triangles": 3776964,
+    "quality": "high",
+    "review": true,
+    "softwareRenderer": true,
+    "compatibilityRendering": false,
+    "charmsVisible": false,
+    "pixelRatio": 1,
+    "camera": {
+      "position": [
+        0,
+        5.75,
+        94.6
+      ],
+      "target": [
+        0,
+        1.2000000000000002,
+        70
+      ],
+      "fov": 54
+    }
+  }
+}

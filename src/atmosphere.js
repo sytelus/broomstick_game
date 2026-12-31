@@ -23,8 +23,8 @@ const CHAPTER_LIGHTING = [
     skyTop: "#2c94d5",
     skyHorizon: "#d2e5ec",
     skyTint: "#f5fbff",
-    fog: "#aecad8",
-    fogDensity: 0.0023,
+    fog: "#557d86",
+    fogDensity: 0.0018,
     sun: "#fff1d2",
     sunIntensity: 3.1,
     hemisphereIntensity: 0.82,
@@ -35,9 +35,9 @@ const CHAPTER_LIGHTING = [
     skyTop: "#185e79",
     skyHorizon: "#78afbd",
     skyTint: "#8eb9c4",
-    fog: "#528e9b",
+    fog: "#477c8c",
     fogDensity: 0.008,
-    sun: "#cdeaf1",
+    sun: "#bdebf7",
     sunIntensity: 2.3,
     hemisphereIntensity: 0.6,
     environmentIntensity: 0.2,
@@ -555,7 +555,7 @@ export function createAtmosphere(scene, renderer = null, options = {}) {
 
     moon.position.set(
       camera.position.x + 120,
-      camera.position.y + 56,
+      camera.position.y + 12,
       camera.position.z - 290,
     );
     moonHalo.position.copy(moon.position);

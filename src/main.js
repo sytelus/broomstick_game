@@ -255,7 +255,12 @@ function setChapter(index) {
   renderer.shadowMap.needsUpdate = true;
   if (environment) scene.remove(environment.group);
   if (!worlds.has(index))
-    worlds.set(index, index === 0 ? createMeadow() : createChapter(index));
+    worlds.set(
+      index,
+      index === 0
+        ? createMeadow()
+        : createChapter(index, { softwareRenderer: compatibilityRendering }),
+    );
   environment = worlds.get(index);
   environment.setQuality?.(quality);
   scene.add(environment.group);
@@ -696,7 +701,7 @@ function update(dt, snapCamera = false) {
     : THREE.MathUtils.damp(camera.fov, targetFov, 2, dt);
   camera.updateProjectionMatrix();
   atmosphere.update(t, camera, rider.group.position);
-  environment.update(t, dt);
+  environment.update(t, dt, rider.group.position);
   ringData.forEach((r) => {
     r.gem.rotation.y = t;
     r.group.rotation.z = Math.sin(t + r.id) * 0.03;
@@ -768,6 +773,7 @@ window.__flight = {
     mode: state.mode,
     chapter: state.chapter,
     travel: state.travel,
+    time: state.time,
     x: state.x,
     y: state.y,
     speed: state.speed,
@@ -780,7 +786,12 @@ window.__flight = {
     softwareRenderer: Boolean(softwareRenderer),
     compatibilityRendering: Boolean(compatibilityRendering),
     charmsVisible: rings.visible,
-    camera: { position: camera.position.toArray(), fov: camera.fov },
+    pixelRatio: renderer.getPixelRatio(),
+    camera: {
+      position: camera.position.toArray(),
+      target: currentLook.toArray(),
+      fov: camera.fov,
+    },
   }),
   chapters: chapters.map((c) => c.name),
 };

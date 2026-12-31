@@ -2,9 +2,9 @@
 
 A playable Three.js broom-flight game inspired by [this cinematic reference](https://x.com/askklaus/status/2138261673022804210). Fly through six environments, collect wind charms, or watch the journey in cinematic mode.
 
-The latest visual pass concentrates on the meadow and forest, dense vegetation, daylight lighting, and an articulated rider. The other chapters remain simpler. This is an independent reconstruction, with the fidelity limits described below.
+The latest iteration replaces flat grass cards with curved blades, rebuilds the forest around continuous trunks and roots, adds a softer cel-shaded courier, and improves the steel railway, ships, city, and lighting. Clouds use a raymarched density field. This is an independent reconstruction; exact visual parity has not been achieved.
 
-![The meadow, with dense vegetation, a cottage, a windmill, and the broom rider](docs/images/meadow-v2.jpg)
+![The meadow, with dense vegetation, a cottage, a windmill, and the broom rider](docs/images/v3/meadow.jpg)
 
 ## Clone and run
 
@@ -33,10 +33,10 @@ Hardware acceleration is recommended. Detected software renderers keep the detai
 | C | Toggle cinematic autopilot |
 | P / Escape | Pause / resume |
 | R | Restart the current chapter |
-| H | Hide / show the interface |
+| H | Hide / show the interface and charms |
 | M | Toggle ambient wind |
 
-Touch screens have a drag joystick and a hold-to-boost button. Collect 24 wind charms across the six chapters. The journey map opens any chapter directly. Restarting a chapter preserves previously collected charms; starting a new adventure resets the score. Cinematic mode follows the route without collecting charms.
+Touch screens have a drag joystick and a hold-to-boost button. Collect 24 wind charms across the six chapters. The journey map opens any chapter directly. Restarting a chapter preserves previously collected charms; starting a new adventure resets the score. Cinematic mode follows chapter-specific dives and climbs without collecting charms.
 
 ## Build and test
 
@@ -61,12 +61,13 @@ The checks cover keyboard/touch controls, chapter selection, pause, charm collec
 ## Project guide
 
 - [Architecture and validation](docs/architecture.md): module responsibilities, extension points, and visual-review steps.
-- [Rendered screenshots](docs/visual-review.md): checked-in meadow and forest views, with capture conditions and remaining visual gaps.
+- [Rendered screenshots](docs/visual-review.md): checked-in chapter views, capture conditions, and remaining visual gaps.
+- [Reference matching](docs/fidelity.md): comparison landmarks and the opt-in real-render capture tool.
 - [Assets and provenance](docs/assets.md): included files, source licenses, and replacement guidance.
 - [Asset manifest](public/assets/sources.json): individual sources for the checked-in images and HDR environment.
 
 ## Current limits
 
-The original source code, models, and textures were not available. The meadow, forest, rider, and lighting have received the detailed pass; the railway, ocean, cloud, and city chapters still use simpler scenery. The route advances forward through chapters joined by fades. Collision handling is limited, and the original soundtrack is not included; ambient wind and pickup effects are synthesized locally.
+The original source code, models, textures, and animation clips were not available. All six chapters have received a visual pass, but architecture, terrain, the character, and motion remain procedural approximations. The route advances forward through chapters joined by fades. Collision handling is limited, and the original soundtrack is not included; ambient wind and pickup effects are synthesized locally.
 
-The next substantial fidelity gain would come from authored character animation and detailed environment assets for the remaining chapters. Increasing mesh counts alone will not reproduce the reference's composition, materials, or motion.
+The next substantial fidelity gain would come from matching authored character animation and environment assets, especially the coast and city. Increasing mesh counts alone will not reproduce the reference's composition, materials, or motion. Hardware frame-rate validation remains separate from the software-rendered visual checks.

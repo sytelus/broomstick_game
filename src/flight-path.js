@@ -3,7 +3,7 @@ import { MathUtils } from "three";
 // Follow-camera composition changes with the environment's scale. Height and
 // lookHeight are relative to the saddle; distance/lookAhead are route distances.
 export const CAMERA_PROFILES = [
-  { height: 2, distance: 8.8, lookHeight: 1, lookAhead: 15, fov: 54 },
+  { height: 3.05, distance: 9.6, lookHeight: -1.5, lookAhead: 15, fov: 54 },
   { height: 4.7, distance: 10.5, lookHeight: -2, lookAhead: 14, fov: 58 },
   { height: 2.2, distance: 9.2, lookHeight: 1, lookAhead: 14, fov: 59 },
   { height: 4.6, distance: 12, lookHeight: -1, lookAhead: 16, fov: 60 },
@@ -30,7 +30,7 @@ const routes = [
     [0, 0, 7],
     [85, -3, 9.5],
     [170, 2.4, 6],
-    [270, 0, 12],
+    [270, 0, 10],
   ],
   [
     [0, 0, 24],
