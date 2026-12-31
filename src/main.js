@@ -6,8 +6,11 @@ import { createChapter } from "./chapters.js";
 import { createAtmosphere } from "./atmosphere.js";
 import { createRendering, QUALITY_PRESETS } from "./rendering.js";
 import { cinematicPose, CAMERA_PROFILES, sampleFlightCamera } from "./flight-path.js";
+import { REFERENCE_MOTION, referenceTimeAtTravel } from "./reference-motion.js";
+import { sampleCinematicPlayback } from "./cinematic-playback.js";
+import { advanceVelocity, boostInfluence } from "./flight-dynamics.js";
 import {
-  CHAPTERS as chapters, TOTAL_CHARMS, START_Z, charmRoute,
+  CHAPTERS as chapters, TOTAL_CHARMS, START_Z, MAX_ALTITUDE, charmRoute, routePose,
   journeyProgress, intersectsObstacle, intersectsSphere,
 } from "./campaign.js";
 import { SAVE_KEY, parseProgress, serializeProgress } from "./progress.js";
@@ -22,9 +25,13 @@ const parameters = new URLSearchParams(location.search);
 // It never replaces the WebGL draw calls used by ordinary visual comparisons.
 const reviewMode = parameters.get("review") === "1";
 const reviewCamera = reviewMode && parameters.get("camera") === "cinematic";
+const motionReview = reviewMode && parameters.has("motion");
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 // Blend into autopilot when engaged away from the authored path.
-const cinematicEntry = { x: 0, y: 0 };
+const cinematicEntry = { x: 0, y: 0, age: 0, camera: [0, 0, 0], look: [0, 0, 0], fov: 0, roll: 0, rider: null };
+const cinematicExit = { age: Infinity, roll: 0, rider: null };
+let lastCameraRoll = 0;
+const shortestAngle = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
 // Illustrated characters retain their painted colors in deep canopy/night shots.
 // This affects only the courier's material floor, never the environment lighting.
 const RIDER_AMBIENT_FILL = { forest: .12, storm: .12, city: .12, race: .12, homecoming: .12 };
@@ -149,6 +156,11 @@ const state = {
   bank: 0,
   pitch: 0,
   time: 0,
+  chapterTime: 0,
+  cinematicTime: 0,
+  cinematicEnd: false,
+  acceleration: 0,
+  turnRate: 0,
 };
 let transitionVersion = 0;
 let saveElapsed = 0;
@@ -255,12 +267,23 @@ function setChapter(index) {
   const chapter = chapters[index];
   state.chapter = index;
   state.travel = 0;
-  const entry = cinematicPose(index, 0);
+  const entry = state.mode === "cinematic" ? cinematicPose(index, 0) : routePose(index, 0);
   state.x = entry.x;
   state.y = entry.y;
   state.vx = state.vy = 0;
   state.bank = state.pitch = 0;
   cinematicEntry.x = cinematicEntry.y = 0;
+  cinematicEntry.age = 0;
+  cinematicEntry.camera.fill(0);
+  cinematicEntry.look.fill(0);
+  cinematicEntry.fov = 0;
+  cinematicEntry.roll = 0;
+  cinematicEntry.rider = null;
+  cinematicExit.age = Infinity;
+  state.cinematicEnd = false;
+  state.chapterTime = state.cinematicTime = 0;
+  state.acceleration = state.turnRate = 0;
+  currentPlayback = null;
   state.speed = 0;
   renderer.shadowMap.needsUpdate = true;
   if (environment) scene.remove(environment.group);
@@ -329,9 +352,31 @@ function toast(message) {
 }
 function setMode(mode) {
   if (mode === "cinematic" && state.mode !== "cinematic") {
+    currentPlayback = null;
+    state.cinematicTime = referenceTimeAtTravel(state.chapter, state.travel);
     const target = cinematicPose(state.chapter, state.travel);
     cinematicEntry.x = state.x - target.x;
     cinematicEntry.y = state.y - target.y;
+    cinematicEntry.age = 0;
+    const framing = sampleCinematicPlayback(state.chapter, state.cinematicTime, reducedMotion.matches).camera;
+    const position = [state.x, state.y, START_Z - state.travel];
+    cinematicEntry.camera = camera.position.toArray().map((value, i) => value - position[i] - framing.offset[i] - (i === 2 && innerWidth < 700 ? 3.2 : 0));
+    cinematicEntry.look = currentLook.toArray().map((value, i) => value - position[i] - framing.lookOffset[i]);
+    cinematicEntry.fov = camera.fov - framing.fov;
+    cinematicEntry.roll = shortestAngle(lastCameraRoll - framing.roll);
+    cinematicEntry.rider = rider.group.quaternion.clone();
+    cinematicExit.age = Infinity;
+  }
+  if (state.mode === "cinematic" && mode === "play") {
+    cinematicExit.age = 0;
+    cinematicExit.roll = lastCameraRoll;
+    cinematicExit.rider = rider.group.quaternion.clone();
+    // Cinematic route metres use an artistic time scale. Taking control should
+    // enter cruise, not inherit an unrelated 30+ m/s reference segment.
+    state.speed = Math.min(24, sampleCinematicPlayback(state.chapter, state.cinematicTime).motion.animationSpeed);
+    state.chapterTime = state.cinematicTime;
+    state.vx = THREE.MathUtils.clamp(state.vx, -9, 9);
+    state.vy = THREE.MathUtils.clamp(state.vy, -7, 7);
   }
   state.mode = mode;
   document.body.classList.toggle("playing", mode !== "welcome");
@@ -447,7 +492,7 @@ function updateObjective() {
 }
 function recoverFlight() {
   state.travel = Math.max(0, Math.floor((state.travel - 1) / 60) * 60);
-  const pose = cinematicPose(state.chapter, state.travel);
+  const pose = routePose(state.chapter, state.travel);
   state.x = pose.x;
   state.y = Math.max(pose.y, (environment.groundHeight?.(pose.x, START_Z - state.travel) || 0) + 1.7);
   state.speed = 3;
@@ -457,16 +502,21 @@ function recoverFlight() {
   toast("A little turbulence · Back at the last checkpoint");
   persist();
 }
-async function nextChapter() {
+async function nextChapter(cinematicOverflow = 0) {
   if (state.transition) return;
   const token = ++transitionVersion;
   state.transition = true;
   const wasPlaying = state.mode === "play";
   if (wasPlaying) state.completed.add(chapters[state.chapter].id);
-  $("transition").classList.add("active");
-  await new Promise(resolve => setTimeout(resolve, 650));
+  // Cinematic time already includes the reference's approach and exit beats.
+  // An extra fixed black fade at every chapter would lengthen the whole tour.
+  if (wasPlaying) {
+    $("transition").classList.add("active");
+    await new Promise(resolve => setTimeout(resolve, 650));
+  }
   if (token !== transitionVersion) return;
   if (state.chapter === chapters.length - 1) {
+    state.cinematicEnd = !wasPlaying;
     setMode("complete");
     state.speed = 0;
     $("finish-score").textContent = state.collected.size;
@@ -481,6 +531,7 @@ async function nextChapter() {
     state.transition = false;
   } else {
     setChapter(state.chapter + 1);
+    if (!wasPlaying) state.cinematicTime = cinematicOverflow;
     if (wasPlaying) persist();
     toast(chapters[state.chapter].objective);
   }
@@ -719,26 +770,54 @@ $("chapter-count").textContent = `01 — ${chapters.length}`;
 updateContinue();
 window.addEventListener("pagehide", () => persist());
 let frames = 0;
-let previousSpeed = 0;
 let captureFrozen = false;
+let currentPlayback = null;
+let boostParticleTime = 0;
+const screenRollAxis = new THREE.Vector3();
+const screenRollRotation = new THREE.Quaternion();
+
+function applyCinematicPose(seconds) {
+  currentPlayback = sampleCinematicPlayback(state.chapter, seconds, reducedMotion.matches);
+  const { motion, pose, vx, vy, turnRate, animationAcceleration } = currentPlayback;
+  state.cinematicTime = motion.time;
+  state.travel = motion.travel;
+  state.speed = motion.speed;
+  const entryDecay = Math.exp(-2 * cinematicEntry.age);
+  state.x = pose.x + cinematicEntry.x * entryDecay;
+  state.y = pose.y + cinematicEntry.y * entryDecay;
+  state.y = Math.max(state.y, (environment?.groundHeight?.(state.x, START_Z - motion.travel) ?? 0) + 1.7);
+  state.vx = vx - 2 * cinematicEntry.x * entryDecay;
+  state.vy = vy - 2 * cinematicEntry.y * entryDecay;
+  state.turnRate = turnRate;
+  state.acceleration = animationAcceleration;
+}
+
 function update(dt, snapCamera = false) {
+  let cinematicOverflow = 0;
   const moving =
     (state.mode === "play" || state.mode === "cinematic") &&
     environmentReady && riderReady &&
     !state.paused &&
     !state.transition;
-  const t = state.time;
+  if (!moving && !state.paused && !state.transition) state.chapterTime += dt;
   if (moving) {
     const boost =
       (keys.has("ShiftLeft") || keys.has("ShiftRight") || touchBoost) &&
       state.mode === "play";
     const chapter = chapters[state.chapter];
     const before = { x: state.x, y: state.y + 1, z: START_Z - state.travel };
-    const waitingAtExit = ["homecoming", "race"].includes(chapter.id) && state.travel >= chapter.length;
-    state.speed = THREE.MathUtils.damp(state.speed, waitingAtExit ? 0 : boost ? 24 : 9.5, 2.3, dt);
-    state.travel = Math.min(chapter.length, state.travel + state.speed * dt);
-    if (state.mode === "play") { state.elapsed += dt; saveElapsed += dt; }
+    state.chapterTime += dt;
     if (state.mode === "play") {
+      cinematicExit.age += dt;
+      currentPlayback = null;
+      state.elapsed += dt;
+      saveElapsed += dt;
+      const waitingAtExit = ["homecoming", "race"].includes(chapter.id) && state.travel >= chapter.length;
+      const targetSpeed = waitingAtExit ? 0 : boost ? 24 : 9.5;
+      const forward = advanceVelocity(state.speed, targetSpeed, 2.3, dt);
+      state.speed = forward.value;
+      state.acceleration = 2.3 * (targetSpeed - state.speed);
+      state.travel = Math.min(chapter.length, state.travel + forward.distance);
       const dx =
         (keys.has("KeyD") || keys.has("ArrowRight") ? 1 : 0) -
         (keys.has("KeyA") || keys.has("ArrowLeft") ? 1 : 0) +
@@ -747,35 +826,24 @@ function update(dt, snapCamera = false) {
         (keys.has("KeyW") || keys.has("ArrowUp") ? 1 : 0) -
         (keys.has("KeyS") || keys.has("ArrowDown") ? 1 : 0) +
         touchY;
-      const wind = environment.wind?.(t, rider.group.position) || { x: 0, y: 0 };
-      state.vx = THREE.MathUtils.damp(state.vx, dx * 9 + wind.x, 4, dt);
-      state.vy = THREE.MathUtils.damp(state.vy, dy * 7 + wind.y, 4, dt);
+      const wind = environment.wind?.(state.chapterTime, rider.group.position) || { x: 0, y: 0 };
+      const lateral = advanceVelocity(state.vx, dx * 9 + wind.x, 4, dt);
+      const vertical = advanceVelocity(state.vy, dy * 7 + wind.y, 4, dt);
+      state.vx = lateral.value;
+      state.vy = vertical.value;
+      state.turnRate = -.018 * 4 * (dx * 9 + wind.x - state.vx);
       const width = chapter.width || 48;
-      state.x = THREE.MathUtils.clamp(state.x + state.vx * dt, -width, width);
-      state.y = THREE.MathUtils.clamp(state.y + state.vy * dt, 1.7, 80);
+      state.x = THREE.MathUtils.clamp(state.x + lateral.distance, -width, width);
+      state.y = THREE.MathUtils.clamp(state.y + vertical.distance, 1.7, MAX_ALTITUDE);
       if (environment.groundHeight)
         state.y = Math.max(
           state.y,
           environment.groundHeight(state.x, 85 - state.travel) + 1.7,
         );
     } else {
-      const target = cinematicPose(state.chapter, state.travel);
-      if (chapter.id === "coast" || chapter.id === "city") {
-        // A second position damper would lag the cliff dive by several metres.
-        // The continuous curve already supplies smooth motion after entry.
-        cinematicEntry.x *= Math.exp(-dt * 2);
-        cinematicEntry.y *= Math.exp(-dt * 2);
-        const x = target.x + cinematicEntry.x, y = target.y + cinematicEntry.y;
-        state.vx = (x - state.x) / Math.max(dt, .001);
-        state.vy = (y - state.y) / Math.max(dt, .001);
-        state.x = x;
-        state.y = y;
-      } else {
-        state.vx = (target.x - state.x) * 2;
-        state.vy = (target.y - state.y) * 1.5;
-        state.x = THREE.MathUtils.damp(state.x, target.x, 2, dt);
-        state.y = THREE.MathUtils.damp(state.y, target.y, 1.5, dt);
-      }
+      cinematicEntry.age += dt;
+      cinematicOverflow = Math.max(0, state.cinematicTime + dt - REFERENCE_MOTION[state.chapter].duration);
+      applyCinematicPose(state.cinematicTime + dt);
     }
     state.bank = THREE.MathUtils.damp(state.bank, -state.vx * 0.045, 4, dt);
     state.pitch = THREE.MathUtils.damp(
@@ -811,36 +879,50 @@ function update(dt, snapCamera = false) {
           persist();
         }
       }
-    if (boost && frames % 3 === 0) sparkle(state.x, state.y + 0.1, z + 3, 2);
+    boostParticleTime = boost ? boostParticleTime + dt : 0;
+    if (boostParticleTime >= .05) {
+      sparkle(state.x, state.y + .1, z + 3, 2);
+      boostParticleTime %= .05;
+    }
     if (saveElapsed >= 5) persist();
-    if (state.travel >= chapter.length) {
+    if (state.mode === "cinematic" ? currentPlayback.motion.finished : state.travel >= chapter.length) {
       const landing = chapter.id !== "homecoming" || (Math.abs(state.x) < 4.5 && state.y < 6);
       const portal = chapter.id !== "race" || Math.hypot(state.x, state.y - 14) < 7;
-      if (state.mode === "cinematic" || (landing && portal)) nextChapter();
+      if (state.mode === "cinematic" || (landing && portal)) nextChapter(cinematicOverflow);
     }
   }
   collisionCooldown = Math.max(0, collisionCooldown - dt);
+  const referenceActive = state.mode === "cinematic" || motionReview || (state.mode === "complete" && state.cinematicEnd);
+  if (referenceActive && !currentPlayback) applyCinematicPose(state.cinematicTime);
+  const referencePlayback = referenceActive ? currentPlayback : null;
+  const t = referencePlayback ? state.cinematicTime : state.chapterTime;
   const z = 85 - state.travel;
-  const cinematicCamera = state.mode === "cinematic" || reviewCamera;
-  const framing = state.mode === "welcome" ? null : sampleFlightCamera(
+  const cinematicCamera = referenceActive || reviewCamera;
+  const framing = referencePlayback?.camera ?? (state.mode === "welcome" ? null : sampleFlightCamera(
     state.chapter, state.travel,
     { mode: cinematicCamera ? "cinematic" : "play", bank: state.bank, vx: state.vx, vy: state.vy, reducedMotion: reducedMotion.matches },
-  );
+  ));
   const riderBank = cinematicCamera && framing ? framing.riderBank : state.bank;
   const riderPitch = cinematicCamera && framing ? framing.riderPitch : state.pitch;
-  rider.group.position.set(state.x, state.y + Math.sin(t * 2) * 0.08, z);
+  const hover = referencePlayback ? 1 - Math.min(1, referencePlayback.motion.animationSpeed / 9.5) : 1;
+  rider.group.position.set(state.x, state.y + Math.sin(t * 2) * .08 * hover * (reducedMotion.matches ? .25 : 1), z);
   rider.group.rotation.z = riderBank;
-  rider.group.rotation.x = riderPitch;
+  // Flight profiles use positive nose-down pitch. The broom points toward -Z,
+  // so Three.js's positive X rotation would point its nose UP instead.
+  rider.group.rotation.x = -riderPitch;
   rider.group.rotation.y = cinematicCamera && framing ? framing.riderYaw : -state.vx * 0.018;
   rider.update(t, {
     bank: riderBank,
-    pitch: riderPitch,
-    speed: state.speed,
+    pitch: -riderPitch,
+    speed: referencePlayback?.motion.animationSpeed ?? state.speed,
     lift: state.vy,
-    acceleration: (state.speed - previousSpeed) / Math.max(dt, 0.016),
+    acceleration: state.acceleration,
+    turnRate: state.turnRate,
+    chapterId: chapters[state.chapter].id,
+    referenceTime: referencePlayback?.motion.sourceTime,
+    reducedMotion: reducedMotion.matches,
     ambientFill: RIDER_AMBIENT_FILL[chapters[state.chapter].id] ?? 0,
   });
-  previousSpeed = state.speed;
   const cameraProfile = CAMERA_PROFILES[state.chapter];
   if (state.mode === "welcome") {
     desiredCamera.set(
@@ -853,10 +935,8 @@ function update(dt, snapCamera = false) {
     desiredCamera.set(state.x + framing.offset[0], state.y + framing.offset[1], z + framing.offset[2] + (innerWidth < 700 ? 3.2 : 0));
     lookTarget.set(state.x + framing.lookOffset[0], state.y + framing.lookOffset[1], z + framing.lookOffset[2]);
   } else {
-    const orbit =
-      state.mode === "cinematic" ? Math.sin(state.travel * 0.015) * 3.5 : 0;
     desiredCamera.set(
-      state.x * 0.9 + orbit,
+      state.x * 0.9,
       state.y + cameraProfile.height,
       z + cameraProfile.distance + (innerWidth < 700 ? 3.2 : 0),
     );
@@ -866,7 +946,13 @@ function update(dt, snapCamera = false) {
       z - cameraProfile.lookAhead,
     );
   }
-  if (framing && cinematicCamera && !snapCamera) {
+  if (referencePlayback) {
+    const blend = Math.exp(-3 * cinematicEntry.age);
+    cameraTranslation.fromArray(cinematicEntry.camera).multiplyScalar(blend);
+    desiredCamera.add(cameraTranslation);
+    cameraTranslation.fromArray(cinematicEntry.look).multiplyScalar(blend);
+    lookTarget.add(cameraTranslation);
+  } else if (framing && cinematicCamera && !snapCamera) {
     // Dampen the framing relative to the moving rider. World-space damping
     // alone adds speed-dependent follow distance and changes rider screen size.
     cameraTranslation.set(state.x, state.y, z).sub(cameraAnchor);
@@ -874,7 +960,7 @@ function update(dt, snapCamera = false) {
     currentLook.add(cameraTranslation);
   }
   cameraAnchor.set(state.x, state.y, z);
-  if (snapCamera) {
+  if (snapCamera || referencePlayback) {
     camera.position.copy(desiredCamera);
     currentLook.copy(lookTarget);
   } else {
@@ -884,14 +970,28 @@ function update(dt, snapCamera = false) {
   camera.lookAt(currentLook);
   // Roll around the actual view axis. Assigning Euler z after lookAt also
   // changes a banked/tilted camera's heading during the cliff dive.
-  camera.rotateZ(framing?.roll ?? state.bank * 0.13);
-  const targetFov = (framing?.fov ?? cameraProfile.fov) + (state.speed > 15 ? 8 : 0);
-  camera.fov = snapCamera
+  let cameraRoll = framing?.roll ?? state.bank * .13;
+  if (referencePlayback) cameraRoll += cinematicEntry.roll * Math.exp(-3 * cinematicEntry.age);
+  else if (cinematicExit.age < 5) cameraRoll += shortestAngle(cinematicExit.roll - cameraRoll) * Math.exp(-4 * cinematicExit.age);
+  camera.rotateZ(cameraRoll);
+  lastCameraRoll = cameraRoll;
+  if (framing?.riderScreenRoll) {
+    camera.getWorldDirection(screenRollAxis).negate();
+    screenRollRotation.setFromAxisAngle(screenRollAxis, framing.riderScreenRoll);
+    rider.group.quaternion.premultiply(screenRollRotation);
+  }
+  if (referencePlayback && cinematicEntry.rider)
+    rider.group.quaternion.slerp(cinematicEntry.rider, Math.exp(-3 * cinematicEntry.age));
+  else if (cinematicExit.age < 5 && cinematicExit.rider)
+    rider.group.quaternion.slerp(cinematicExit.rider, Math.exp(-4 * cinematicExit.age));
+  const targetFov = (framing?.fov ?? cameraProfile.fov) + (cinematicCamera ? 0 : 8 * boostInfluence(state.speed))
+    + (referencePlayback ? cinematicEntry.fov * Math.exp(-3 * cinematicEntry.age) : 0);
+  camera.fov = snapCamera || referencePlayback
     ? targetFov
     : THREE.MathUtils.damp(camera.fov, targetFov, 2, dt);
   camera.updateProjectionMatrix();
   atmosphere.update(t, camera, rider.group.position);
-  environment.update(t, dt, rider.group.position);
+  environment.update(t, dt, rider.group.position, referencePlayback?.motion);
   ringData.forEach((r) => {
     r.gem.rotation.y = t;
     r.group.rotation.z = Math.sin(t + r.id) * 0.03;
@@ -941,12 +1041,16 @@ if (reviewMode) {
   setChapter(requestedChapter >= 0 ? requestedChapter : Math.floor(number("chapter", 0, 0, chapters.length - 1)));
   state.travel = number("travel", 0, 0, chapters[state.chapter].length);
   state.time = number("time", 1.5, 0, 1000);
+  state.chapterTime = state.time;
   const reviewPose = cinematicPose(state.chapter, state.travel);
   const reviewWidth = chapters[state.chapter].width || 48;
   state.x = number("x", reviewPose.x, -reviewWidth, reviewWidth);
-  state.y = number("altitude", reviewPose.y, 1.7, 80);
+  state.y = number("altitude", reviewPose.y, 1.7, MAX_ALTITUDE);
   state.speed = number("speed", 9.5, 0, 24);
-  previousSpeed = state.speed;
+  if (motionReview) {
+    applyCinematicPose(number("motion", 0, 0, REFERENCE_MOTION[state.chapter].duration));
+    state.time = state.chapterTime = state.cinematicTime;
+  }
   state.paused = true;
   document.body.classList.add("hud-hidden", "visual-review");
   rings.visible = particles.visible = false;
@@ -963,6 +1067,21 @@ window.__flight = {
     captureFrozen = false;
     clock.getDelta();
   },
+  // Uses the exact runtime path, rider and camera with controlled local time.
+  // Rendering stays real; this opt-in API never substitutes WebGL draw calls.
+  seekMotion(seconds) {
+    if (!motionReview) throw new Error("Motion seeking requires ?review=1&motion=0");
+    if (!environmentReady || !riderReady || !texturesReady || !skyReady || assetErrors.length)
+      throw new Error("Wait for scene assets before seeking motion");
+    if (!Number.isFinite(seconds)) throw new Error("Motion time must be finite");
+    applyCinematicPose(seconds);
+    state.time = state.chapterTime = state.cinematicTime;
+    update(0, true);
+    renderer.shadowMap.needsUpdate = true;
+    renderer.info.reset();
+    rendering.render(state.time);
+    captureFrozen = true;
+  },
   getState: () => ({
     mode: state.mode,
     chapter: state.chapter,
@@ -975,9 +1094,16 @@ window.__flight = {
     cachedWorlds: worlds.size,
     travel: state.travel,
     time: state.time,
+    chapterTime: state.chapterTime,
     x: state.x,
     y: state.y,
     speed: state.speed,
+    motion: currentPlayback && (state.mode === "cinematic" || motionReview || state.cinematicEnd) ? {
+      ...currentPlayback.motion,
+      vx: state.vx, vy: state.vy, turnRate: state.turnRate,
+      terrainClearance: state.y - (environment.groundHeight?.(state.x, START_Z - state.travel) ?? 0),
+    } : null,
+    actors: environment.motionState?.() ?? null,
     paused: state.paused,
     collected: state.collected.size,
     drawCalls: renderer.info.render.calls,
@@ -997,24 +1123,30 @@ window.__flight = {
     charmsVisible: rings.visible,
     pixelRatio: renderer.getPixelRatio(),
     camera: {
-      mode: state.mode === "cinematic" || reviewCamera ? "cinematic" : "play",
+      mode: state.mode === "cinematic" || reviewCamera || motionReview || state.cinematicEnd ? "cinematic" : "play",
       position: camera.position.toArray(),
       target: currentLook.toArray(),
       fov: camera.fov,
       quaternion: camera.quaternion.toArray(),
+      riderQuaternion: rider.group.quaternion.toArray(),
     },
   }),
   chapters: chapters.map((c) => c.name),
 };
+document.addEventListener("visibilitychange", () => clock.getDelta());
 function animate() {
   requestAnimationFrame(animate);
+  // Discard time spent loading/frozen instead of catching up on resume.
+  const elapsed = clock.getDelta();
   if (captureFrozen) return;
   // Finish decoding before submitting the dense world. Rendering incomplete
   // scenery in a tight loop can starve asset initialization on software WebGL.
   if (!texturesReady || !skyReady || !environmentReady || !riderReady) return;
-  const dt = reviewMode ? 0 : Math.min(clock.getDelta(), 0.1);
+  if (document.hidden) return;
+  const dt = reviewMode ? 0 : state.mode === "cinematic" ? elapsed : Math.min(elapsed, .1);
   if (!state.paused) state.time += dt;
   update(state.paused ? 0 : dt, reviewMode);
+  if (!environmentReady || !texturesReady) return;
   if (frames % 4 === 0 && !state.paused) renderer.shadowMap.needsUpdate = true;
   renderer.info.reset();
   rendering.render(state.time);

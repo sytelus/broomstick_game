@@ -11,6 +11,7 @@
     "capture": "node scripts/capture-visuals.mjs",
     "capture:reference": "node scripts/capture-visuals.mjs --shots",
     "compare:reference": "node scripts/compare-reference.mjs",
+    "capture:motion": "node scripts/capture-motion.mjs",
     "test:render": "node scripts/check-render-revisits.mjs"
   },
   "dependencies": {

@@ -117,6 +117,8 @@ export const CHARMS_PER_CHAPTER = 4;
 export const TOTAL_CHARMS = CHAPTERS.length * CHARMS_PER_CHAPTER;
 export const TOTAL_DISTANCE = CHAPTERS.reduce((sum, chapter) => sum + chapter.length, 0);
 export const START_Z = 85;
+// Includes the cinematic aerial approach so taking control never snaps down.
+export const MAX_ALTITUDE = 160;
 
 // Shape-preserving cubic Hermite interpolation. Tangents are shared at each
 // waypoint, so a shot does not brake to a halt at every keyframe. The weighted

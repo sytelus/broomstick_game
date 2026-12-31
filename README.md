@@ -28,6 +28,11 @@ presets reduce drawing and effects, rather than downloading different asset pack
 
 ## Controls
 
+**Watch the journey** runs a reference-timed, three-minute sequence: opening
+cat boarding, changing flight pace, cliff dive, full cloud roll and final stop.
+Press **C** to take control or resume the cinematic path. Manual flight retains
+its roughly six-minute cruise pace and collection objectives.
+
 | Input | Action |
 | --- | --- |
 | W / S or ↑ / ↓ | Rise / dive |
@@ -59,9 +64,14 @@ npm test
 
 `npm test` starts its own Vite server on **127.0.0.1:4174**, runs the focused suites sequentially, and closes the server afterward. Port 4174 must be free. On Linux, Playwright may also require system browser dependencies; its installation error identifies the needed setup. An existing Chromium can be selected with the optional `CHROMIUM_PATH` environment variable.
 
-The checks cover campaign routes, save validation, swept collision, keyboard/touch controls, all ten chapters, pause, collection, save/reload, and the final landing. They bypass GPU draw calls to keep functional testing inexpensive; they do **not** certify image quality or frame rate. Real-render review is separate: `npm run capture` saves fixed scene views, and optional `npm run test:render` checks rendering across scenery eviction and revisits. Tests write three small JSON reports to the ignored `artifacts/` directory and do not record screenshots or video. CI runs dependency installation, the fast campaign checks, and the production build without downloading browsers.
+The checks cover campaign routes, save validation, swept collision, keyboard/touch controls, all ten chapters, pause, collection, save/reload, and the final landing. They bypass GPU draw calls to keep functional testing inexpensive; they do **not** certify image quality or frame rate. Real-render review is separate: `npm run capture` saves fixed scene views, and optional `npm run test:render` checks rendering across scenery eviction and revisits. Tests write small JSON reports to the ignored `artifacts/` directory and do not record screenshots or video. CI runs dependency installation, the fast campaign/motion/rider checks, and the production build without downloading browsers.
 
 ## Project guide
+
+- [Motion audit](docs/motion-reference-audit.md): observed movement in all ten settings and timestamp uncertainty.
+- [Motion pass results](docs/motion-results.md): verified changes, representative renders and remaining work.
+- [Motion timeline](docs/motion-timeline.md) and [rider motion](docs/rider-motion.md): cameras, timing, poses and limitations.
+- [Motion comparison](docs/motion-review.md): small real-render sequences and a synchronized local reference viewer.
 
 - [Environment coverage and gameplay](docs/environments.md): every visible setting, reference timestamps, route rules, saving, and completion.
 - [Architecture and validation](docs/architecture.md): module responsibilities, extension points, and visual-review steps.
@@ -77,6 +87,6 @@ The checks cover campaign routes, save validation, swept collision, keyboard/tou
 
 ## Current limits
 
-The original source code, models, textures, and animation clips were not available. All settings visible in the supplied video are represented, but architecture, terrain, the character, and motion remain reconstructions. Authored CC0 tree models replace the rural canopy approximations, but they are not the original trees. The route advances forward through chapters joined by fades. Collision uses coarse bounds rather than exact mesh surfaces, and the original soundtrack is not included; ambient wind and pickup effects are synthesized locally.
+The original source code, models, textures, and animation clips were not available. All settings visible in the supplied video are represented, but architecture, terrain, the character, and motion remain reconstructions. Authored CC0 tree models replace the rural canopy approximations, but they are not the original trees. Manual chapters use fades; cinematic chapters switch at observed source intervals, excluding asset-loading time. The source's continuous environmental transitions are still missing. Collision uses coarse bounds rather than exact mesh surfaces, and the original soundtrack is not included; ambient wind and pickup effects are synthesized locally.
 
-Coast and harbor now have dedicated scene modules, more detailed architecture and vessels, water shading, and reference-directed camera paths. The next substantial fidelity work is matching the remaining authored shapes, close city street/glass-tower shots and character motion. Increasing mesh counts alone will not reproduce the reference. Hardware frame-rate validation remains separate from software-rendered visual checks.
+Coast and harbor have dedicated scenes, detailed architecture and vessels, water shading, and reference-directed cameras. Motion now includes deterministic timing, stronger flight poses, hand-grip constraints and coordinated encounters. Exact parity still needs authored dismount/standing/wave, racing-driver and airplane contact animations, articulated cat paws, and matching street/glass-tower geometry. Increasing mesh counts alone will not reproduce the reference. Hardware frame-rate validation remains separate from software-rendered visual checks.

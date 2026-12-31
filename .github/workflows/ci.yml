@@ -20,4 +20,6 @@ jobs:
           cache: npm
       - run: npm ci
       - run: node tests/campaign.mjs
+      - run: node tests/motion.mjs
+      - run: node tests/rider-motion.mjs
       - run: npm run build

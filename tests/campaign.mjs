@@ -41,12 +41,14 @@ for (const shot of CAMERA_REVIEW_SHOTS) {
   assert(camera.offset[2] >= 9 && camera.fov >= 50 && camera.fov <= 70);
   assert.equal(sampleFlightCamera(index, shot.travel, { mode: "cinematic", reducedMotion: true, bank: .8 }).roll, 0);
 }
-assert.equal(sampleFlightCamera(0, 50), null);
+assert.equal(sampleFlightCamera(0, 50).fov, 54);
 console.log("PASS coast/city camera shots remain finite, reduce motion and carry route velocity across joins");
 
 const state = { chapter: 5, travel: 123, x: -3, y: 12, elapsed: 60, bumps: 2, collected: new Set([0, 7]), completed: new Set(["meadow"]) };
 const restored = parseProgress(serializeProgress(state));
 assert.deepEqual(restored, { ...state, finished: false });
+assert.equal(parseProgress(serializeProgress({ ...state, y: 125 })).y, 125,
+  "Taking control in the high city approach must survive save/reload without an altitude snap");
 assert.equal(parseProgress("broken"), null);
 assert.equal(parseProgress('{"version":99,"chapter":"meadow"}'), null);
 const damaged = parseProgress('{"version":1,"chapter":"race","travel":99999,"x":999,"y":-999,"collected":[0,0,-1,999,"2"],"completed":["storm","bogus"]}');

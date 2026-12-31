@@ -9,6 +9,9 @@ The application is a client-side ES-module game. Vite handles development and bu
 | `src/main.js` | Flight state, input, camera, chapter transitions, collection, dialogs, and the animation loop. |
 | `src/campaign.js` | Stable chapter IDs, metadata, lengths, routes, charm placements, progress and swept collision checks. |
 | `src/flight-path.js` | Chapter-specific follow-camera composition. |
+| `src/reference-motion.js`, `src/cinematic-playback.js` | Source-time timeline, cinematic pose/velocity sampling and deterministic review. |
+| `src/flight-dynamics.js`, `src/actor-motion.js` | Frame-rate-independent manual response and source-timed encounters. |
+| `src/rider-motion.js`, `src/flight-wake.js` | Deterministic skeletal/prop responses and a bounded water-skim slipstream. |
 | `src/progress.js` | Versioned browser-save serialization and validation. |
 | `src/world-resources.js` | Eviction and GPU-resource cleanup for the two-world scenery cache. |
 | `src/rendering.js` | Quality presets, N8AO contact shading, SMAA, bloom, and one final output conversion. |
@@ -46,6 +49,24 @@ frame while the next world's `ready` promise settles.
 
 ## Scene contracts
 
+Motion updates receive **chapter-local seconds**, including on a cached world
+revisit. The optional fourth argument to `update(time, dt, player, motion)` is
+the cinematic sample, with absolute `sourceTime`, travel and animation effort.
+Actors sample these directly rather than remember their first update time: that
+first update may be a seek into the scene. Cinematic railway and race updates
+do not keep first-frame epochs. Manual railway encounters alone anchor beside
+the player on resume/recovery. The airliner uses a source-timed cinematic
+encounter and retains progress-based behavior in manual play.
+
+Cinematic poses and camera framing are absolute samples, with a short entry
+blend on takeover. Camera/rider roll blends on handoff; the cloud revolution
+compensates the rider about the actual view axis. Completion retains the final
+framing. Chapter overflow time carries forward; loading, pauses and hidden tabs
+do not advance the clock. Manual velocity and displacement use an exact
+exponential response for held inputs, producing equal 30/60/120 Hz displacement.
+Wind remains sampled at display rate. The 160 m altitude limit accommodates
+manual takeover during the city's aerial approach without an altitude jump.
+
 Environment constructors return a Three.js `group` and an `update(time, dt, playerPosition)` method; implementations may ignore unused arguments. Treat the passed player vector as read-only. They can also expose legacy spherical `colliders`, static `obstacles`, dynamic `getObstacles()`, `groundHeight(x, z)`, `wind(time, playerPosition)`, and `setQuality(quality)`. An optional `ready` promise must resolve only after model decoding, texture transcoding and scene attachment. Flight advancement and review captures wait for it. A generation token ignores readiness from previously selected chapters; the map remains usable while loading. Box obstacles use `{min:{x,y,z},max:{x,y,z}}` or flat `minX/maxX/...` fields. Swept collision checks prevent tunneling through thin objects during boost. The controller caches chapters and swaps their groups into the scene. Keep the route along negative Z, with the initial position near Z=85, when extending an existing chapter.
 
 `createRider()` returns `{ group, ready, update, dispose }`. The controller moves
@@ -61,7 +82,7 @@ include the Blender file and build script; Blender is not needed to run the game
 
 Vegetation uses repeated geometry and spatial batches so invisible sections can be culled. Authored tree models cache compressed bytes only; each world owns its parsed GPU resources. Their three detail levels are selected per tree and grouped into spatial instance batches. Low skips the finest model level. Custom depth/distance materials use the same wind displacement as visible leaves, and the field disposal hook owns those materials. Preserve seeded placement when tuning scenery: stable layouts make visual comparisons useful. Keep fine repeated geometry in instances or merged batches rather than introducing one draw call per leaf, petal, or roof tile.
 
-The cloud module generates its broad density and detail textures locally and raymarches one bounded box. Quality changes the sample count without rebuilding density. The optional airliner follows chapter progress and provides moving collision bounds; the storm reuses the density volume with `aircraft:false`. Software rendering caps the sample count; `render=full` in a review URL exercises the uncapped pipeline. The railway uses its own elapsed-time origin, initialized beside the rider and reset when a chapter restart moves the rider back to the start. The circuit portal uses player progress for its late reveal. City and race have independent local animation clocks. Atmosphere uses stable chapter IDs, with a genuinely overcast storm preset that disables the sunny HDR background. Reduced-motion system preferences disable storm lightning.
+The cloud module generates its broad density and detail textures locally and raymarches one bounded box. Quality changes the sample count without rebuilding density. The optional airliner follows chapter progress and provides moving collision bounds; the storm reuses the density volume with `aircraft:false`. Software rendering caps the sample count; `render=full` in a review URL exercises the uncapped pipeline. The railway uses chapter-local time in manual play and a source-timed cinematic encounter. The circuit portal uses player progress for its late reveal. City and race receive the same chapter-local clock contract. Atmosphere uses stable chapter IDs, with a genuinely overcast storm preset that disables the sunny HDR background. Reduced-motion system preferences disable storm lightning.
 
 The cache retains only the current and previous world. Eviction calls the chapter's custom disposal hook, releases each instanced mesh's transform/color buffers, then disposes unused geometries, materials and textures (including shader-uniform textures). Resources shared with the retained world are protected. Do not clear the whole renderer or dispose resources still used by another retained scene.
 
@@ -83,12 +104,14 @@ The current static URLs assume deployment at the origin root. For a future subdi
 
 ## Validation strategy
 
-`npm test` runs four focused suites with a temporary local server:
+`npm test` runs focused pure and browser suites with a temporary local server:
 
 - `tests/campaign.mjs`: reference-setting coverage, bounded routes, unique charms, save corruption handling and swept collision.
 - `tests/controls.mjs`: desktop and touch input, pause/resume, chapter selection, and dialog layout.
 - `tests/transitions.mjs`: save-preserving map selection, fade cancellation, and portal alignment at the race exit.
 - `tests/journey.mjs`: first charm, save/reload, duplicate prevention, final landing, honest partial-route results, and a fresh restart.
+- `tests/motion.mjs`, `tests/rider-motion.mjs`: source timing, monotonic travel, full roll, input integration, boarding and deterministic pose responses.
+- `tests/motion-playback.mjs`: asset-ready seek/rewind checks for every chapter, actor/camera/rider repeatability and grip constraints.
 
 `tests/helpers.mjs` centralizes browser launch and error reporting. The default browser is the version installed by Playwright; `CHROMIUM_PATH` is an optional override. `tests/run.mjs` owns the Vite listener on 127.0.0.1:4174 and shuts it down on completion or interruption. A busy port causes a clear failure rather than testing an unrelated app. Functional tests, still capture and render-revisit tools each use a separate Vite optimization cache so concurrent tooling cannot invalidate another server's dependency URLs.
 

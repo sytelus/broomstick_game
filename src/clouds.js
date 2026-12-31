@@ -94,9 +94,9 @@ export function createCloudSea({
   }
   setQuality(quality);
 
-  function update(time, dt, player) {
+  function update(time, dt, player, motion) {
     uniforms.uTime.value = Number.isFinite(time) ? time : 0;
-    airliner?.update(uniforms.uTime.value, dt, player);
+    airliner?.update(uniforms.uTime.value, dt, player, motion);
   }
 
   function setLighting({
@@ -127,6 +127,7 @@ export function createCloudSea({
     setLighting,
     dispose,
     getObstacles: airliner?.getObstacles ?? (() => emptyObstacles),
+    motionState: airliner?.motionState,
   };
 }
 

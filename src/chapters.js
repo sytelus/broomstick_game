@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { trainPosition } from "./actor-motion.js";
 import { createForest } from "./forest.js";
 import { createCloudSea } from "./clouds.js";
 import { createCoast } from "./coast.js";
@@ -395,9 +396,8 @@ function railway() {
     valleyMist.setMatrixAt(i, M);
   }
   group.add(valleyMist);
-  let chapterEpoch = null;
-  let trainOriginZ = 93;
-  let previousPlayerZ = null;
+  let manualTrainAnchor = null;
+  let lastPlayerZ = null;
   return {
     group,
     colliders: [],
@@ -412,18 +412,22 @@ function railway() {
             0.2 * Math.sin(x * 0.12 + z * 0.03))
       );
     },
-    update(time, dt, player) {
+    motionState: () => ({ trainZ: train.position.z }),
+    update(time, dt, player, motion) {
       wind.value = time;
-      const playerZ = Number.isFinite(player?.z) ? player.z : 85;
-      const restarted =
-        previousPlayerZ !== null && playerZ - previousPlayerZ > 30;
-      if (chapterEpoch === null || time < chapterEpoch || restarted) {
-        chapterEpoch = time;
-        trainOriginZ = playerZ + 8;
+      const chapterTime = Math.max(0, time);
+      if (motion) {
+        train.position.z = trainPosition(chapterTime, motion);
+        manualTrainAnchor = null;
+      } else {
+        // Manual resume/recovery starts an encounter beside the current player.
+        // Cinematic samples never depend on this manual-only anchor.
+        const playerZ = player?.z ?? 85;
+        if (!manualTrainAnchor || chapterTime < manualTrainAnchor.time || playerZ > (lastPlayerZ ?? playerZ) + 30)
+          manualTrainAnchor = { time: chapterTime, z: playerZ + 8 };
+        train.position.z = manualTrainAnchor.z - (chapterTime - manualTrainAnchor.time) * 9.2;
+        lastPlayerZ = playerZ;
       }
-      previousPlayerZ = playerZ;
-      const chapterTime = Math.max(0, time - chapterEpoch);
-      train.position.z = trainOriginZ - chapterTime * 9.2;
       moveObstacle(
         trainBounds,
         8,

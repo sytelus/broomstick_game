@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { createFlightWake } from "./flight-wake.js";
 import {
   rand,
   obstacleBox,
@@ -302,6 +303,7 @@ export function createCoast() {
       "ship",
     ),
   );
+  const flightWake = createFlightWake(group);
   return {
     group,
     colliders: [],
@@ -310,8 +312,9 @@ export function createCoast() {
     groundHeight(x, z) {
       return x < cliffEdge(z, cliffHeight(z)) ? plateauHeight(x, z) : 0;
     },
-    update(time) {
+    update(time, dt, player, motion) {
       updateWater(time);
+      flightWake.update(time, player, motion?.animationSpeed);
       boats.forEach((boat, index) => {
         boat.position.y = 0.6 + Math.sin(time * 0.8 + index) * 0.13;
         boat.rotation.z = Math.sin(time * 0.65 + index) * 0.022;

@@ -1,0 +1,182 @@
+{
+  "note": "Captured from the implementation worktree before its motion-pass commit; source stills are not included.",
+  "samples": [
+    {
+      "image": "liner-pass.jpg",
+      "chapter": "coast",
+      "sourceTime": 70,
+      "localTime": 16,
+      "viewport": {
+        "width": 800,
+        "height": 450
+      },
+      "quality": "high",
+      "render": "full",
+      "camera": {
+        "mode": "cinematic",
+        "position": [
+          16.6,
+          9.8,
+          -84.75
+        ],
+        "target": [
+          16.4,
+          6.55,
+          -131.75
+        ],
+        "fov": 64,
+        "quaternion": [
+          -0.034577676878141915,
+          5.3057061450618916e-05,
+          -0.05985485065325116,
+          0.9976080283858665
+        ],
+        "riderQuaternion": [
+          -0.023545932378623926,
+          0.18738535503119272,
+          -0.12243111619641013,
+          0.9743423112926771
+        ]
+      },
+      "motion": {
+        "travel": 185,
+        "speed": 13.928571428571429,
+        "acceleration": 5.064935064935064,
+        "time": 16,
+        "sourceTime": 70,
+        "duration": 23,
+        "progress": 0.6956521739130435,
+        "finished": false,
+        "animationSpeed": 21,
+        "landingProgress": 0,
+        "landed": false,
+        "waveProgress": 0,
+        "vx": 2.3398445280675304,
+        "vy": 0.3589347609275505,
+        "turnRate": 0.00016892469814622585,
+        "terrainClearance": 5.8
+      },
+      "softwareRenderer": true,
+      "assetsReady": true,
+      "errors": []
+    },
+    {
+      "image": "shipping-climb.jpg",
+      "chapter": "coast",
+      "sourceTime": 74,
+      "localTime": 20,
+      "viewport": {
+        "width": 800,
+        "height": 450
+      },
+      "quality": "high",
+      "render": "full",
+      "camera": {
+        "mode": "cinematic",
+        "position": [
+          39.909319435726,
+          44.43704408783186,
+          -172.58813202247188
+        ],
+        "target": [
+          33.95414575411974,
+          50.362333557175624,
+          -215.6254872878
+        ],
+        "fov": 61.857090486190486,
+        "quaternion": [
+          0.06641715357854107,
+          0.0696450465155496,
+          -0.02110380371769055,
+          0.9951346434905263
+        ],
+        "riderQuaternion": [
+          0.2323798517012785,
+          -0.06285332274196,
+          -0.1656442151377163,
+          0.9563529988111069
+        ]
+      },
+      "motion": {
+        "travel": 275.5881320224719,
+        "speed": 26.862710674157306,
+        "acceleration": 2.124297752808989,
+        "time": 20,
+        "sourceTime": 74,
+        "duration": 23,
+        "progress": 0.8695652173913043,
+        "finished": false,
+        "animationSpeed": 19,
+        "landingProgress": 0,
+        "landed": false,
+        "waveProgress": 0,
+        "vx": 1.4323815256079804,
+        "vy": 7.375560257123983,
+        "turnRate": 0.0141354319163595,
+        "terrainClearance": 48.369804610241246
+      },
+      "softwareRenderer": true,
+      "assetsReady": true,
+      "errors": []
+    },
+    {
+      "image": "airliner-underpass.jpg",
+      "chapter": "clouds",
+      "sourceTime": 110,
+      "localTime": 20,
+      "viewport": {
+        "width": 800,
+        "height": 450
+      },
+      "quality": "high",
+      "render": "full",
+      "camera": {
+        "mode": "cinematic",
+        "position": [
+          3.9295619326648406,
+          29.853566620730305,
+          -156.0484636787043
+        ],
+        "target": [
+          6.0048469105888245,
+          31.61288758095168,
+          -186.20928586433945
+        ],
+        "fov": 63.800025289759944,
+        "quaternion": [
+          -0.030563840772099914,
+          0.0329813316668391,
+          0.04412793982353895,
+          -0.9980134309345087
+        ],
+        "riderQuaternion": [
+          -0.06175900946578846,
+          -0.04474383269652792,
+          0.060960318492397005,
+          -0.9952224142143982
+        ]
+      },
+      "motion": {
+        "travel": 250.6087549450121,
+        "speed": 14.530317633799523,
+        "acceleration": -0.20959787064042956,
+        "time": 20,
+        "sourceTime": 110,
+        "duration": 26,
+        "progress": 0.7692307692307693,
+        "finished": false,
+        "animationSpeed": 20.835526315789473,
+        "landingProgress": 0,
+        "landed": false,
+        "waveProgress": 0,
+        "vx": -0.6416355205719204,
+        "vy": 1.2832710411436632,
+        "turnRate": -0.03133040210317807,
+        "terrainClearance": 27.976104151594964
+      },
+      "softwareRenderer": true,
+      "assetsReady": true,
+      "errors": []
+    }
+  ]
+}

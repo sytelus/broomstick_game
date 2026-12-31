@@ -866,8 +866,6 @@ function createRaceCity(options = {}) {
   const portal = isRace ? createRacePortal() : null;
   if (portal) group.add(portal.group);
   const allObstacles = [...obstacles, ...carBounds];
-  let chapterEpoch = null;
-  let previousPlayerZ = null;
   return {
     group,
     colliders: [],
@@ -882,16 +880,10 @@ function createRaceCity(options = {}) {
       fireworks.dispose();
       portal?.dispose();
     },
-    update(time, dt, player) {
+    motionState: () => ({ leadCar: cars[0]?.position.toArray() }),
+    update(time, dt, player, motion) {
       const playerZ = Number.isFinite(player?.z) ? player.z : 85;
-      if (
-        chapterEpoch === null ||
-        time < chapterEpoch ||
-        (previousPlayerZ !== null && playerZ - previousPlayerZ > 30)
-      )
-        chapterEpoch = time;
-      previousPlayerZ = playerZ;
-      const localTime = Math.max(0, time - chapterEpoch);
+      const localTime = Math.max(0, time);
       updateWater(time);
       fireworks.update(localTime);
       portal?.update(localTime, player);
@@ -908,6 +900,12 @@ function createRaceCity(options = {}) {
           128 - ((localTime * speed + i * (isRace ? 23.4 : 67)) % 468);
         car.rotation.y =
           Math.sin(phase * Math.PI * 2) * (nextLane - lane) * 0.025;
+        if (motion && isRace && i === 0) {
+          const passing = THREE.MathUtils.smoothstep(motion.sourceTime, 150, 157);
+          car.position.x = 3.2;
+          car.position.z = playerZ - 9 + passing * 18;
+          car.rotation.y = 0;
+        }
         moveObstacle(
           carBounds[i],
           car.position.x,

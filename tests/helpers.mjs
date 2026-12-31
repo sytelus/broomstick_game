@@ -26,7 +26,7 @@ export async function createHarness(reportName) {
     args: ['--enable-unsafe-swiftshader'],
   });
 
-  async function newPage(options = {}) {
+  async function newPage({ query = {}, ...options } = {}) {
     const context = await browser.newContext({
       viewport: { width: 960, height: 600 },
       deviceScaleFactor: 0.6,
@@ -41,6 +41,7 @@ export async function createHarness(reportName) {
     });
     const url = new URL(process.env.TEST_BASE_URL || 'http://127.0.0.1:4174');
     url.searchParams.set('quality', 'low');
+    for (const [key, value] of Object.entries(query)) url.searchParams.set(key, value);
     await page.goto(url.href, { waitUntil: 'networkidle', timeout: 60_000 });
     await page.waitForFunction(() => document.documentElement.dataset.ready === 'true',
       null, { timeout: 60_000 });

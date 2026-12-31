@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { sampleAirlinerEncounter } from "./actor-motion.js";
 
 const TAU = Math.PI * 2;
 const EMPTY_OBSTACLES = [];
@@ -580,13 +581,14 @@ export function createAirliner() {
     },
   }));
   const obstacles = localBounds.map((item) => item.obstacle);
-  function update(time, dt, player) {
+  function update(time, dt, player, motion) {
     if (!Number.isFinite(player?.z)) {
       group.visible = false;
       return;
     }
     const travel = Math.max(0, 85 - player.z);
-    group.visible = travel >= 50;
+    const encounter = motion ? sampleAirlinerEncounter(motion.sourceTime) : null;
+    group.visible = encounter ? encounter.visible : travel >= 50;
     if (!group.visible) return;
     const approach = THREE.MathUtils.smoothstep(travel, 55, 115);
     const passing = THREE.MathUtils.smoothstep(travel, 205, 340);
@@ -595,6 +597,9 @@ export function createAirliner() {
       42.5 + Math.sin(travel * 0.012) * 1.3 + passing * 7,
       player.z + THREE.MathUtils.lerp(-68, -62, approach) - passing * 65,
     );
+    if (encounter) {
+      group.position.set(player.x + encounter.offset[0], player.y + encounter.offset[1], player.z + encounter.offset[2]);
+    }
     group.rotation.set(
       Math.sin(time * 0.35) * 0.005,
       -0.035 - passing * 0.055,
@@ -625,6 +630,7 @@ export function createAirliner() {
   return {
     group,
     update,
+    motionState: () => ({ visible: group.visible, position: group.position.toArray() }),
     getObstacles: () => (group.visible ? obstacles : EMPTY_OBSTACLES),
     dispose,
   };

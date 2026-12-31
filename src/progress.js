@@ -1,4 +1,4 @@
-import { CHAPTERS, TOTAL_CHARMS } from "./campaign.js";
+import { CHAPTERS, TOTAL_CHARMS, MAX_ALTITUDE } from "./campaign.js";
 
 export const SAVE_KEY = "broomstick-journey-v1";
 const bounded = (value, fallback, min, max) => Number.isFinite(value) ? Math.max(min, Math.min(max, value)) : fallback;
@@ -16,7 +16,7 @@ export function parseProgress(raw) {
       chapter,
       travel: bounded(data.travel, 0, 0, CHAPTERS[chapter].length),
       x: bounded(data.x, 0, -(CHAPTERS[chapter].width || 48), CHAPTERS[chapter].width || 48),
-      y: bounded(data.y, CHAPTERS[chapter].alt, 1.7, 80),
+      y: bounded(data.y, CHAPTERS[chapter].alt, 1.7, MAX_ALTITUDE),
       elapsed: bounded(data.elapsed, 0, 0, 1e7),
       bumps: Math.floor(bounded(data.bumps, 0, 0, 1e6)),
       collected: new Set(ids.filter(id => Number.isInteger(id) && id >= 0 && id < TOTAL_CHARMS)),

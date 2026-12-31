@@ -1,5 +1,6 @@
 import { assert, createHarness, flightState } from './helpers.mjs';
 import { CHAPTERS, routePose } from '../src/campaign.js';
+import { cinematicPose } from '../src/flight-path.js';
 
 const test = await createHarness('flight-test-results');
 try {
@@ -35,6 +36,8 @@ try {
       const current = window.__flight.getState();
       return current.x > x + 0.7 && current.y > y + 0.5;
     }, before);
+    const [qx, qy, qz, qw] = (await state()).camera.riderQuaternion;
+    assert(2 * (qw * qx - qy * qz) > 0, 'The -Z broom nose must point upward while rising');
     await page.keyboard.up('d');
     await page.keyboard.up('w');
   });
@@ -46,6 +49,8 @@ try {
       const current = window.__flight.getState();
       return current.x < x - 0.5 && current.y < y - 0.4;
     }, before);
+    const [qx, qy, qz, qw] = (await state()).camera.riderQuaternion;
+    assert(2 * (qw * qx - qy * qz) < 0, 'The -Z broom nose must point downward while diving');
     await page.keyboard.up('a');
     await page.keyboard.up('s');
   });
@@ -113,10 +118,13 @@ try {
           const next = window.__flight.getState();
           return next.time > time + 2.5 && next.travel > travel + .8;
         }, entered);
-        const flying = await state(), expected = routePose(chapter, flying.travel);
+        const flying = await state(), expected = cinematicPose(chapter, flying.travel);
         assert.equal(flying.mode, 'cinematic');
-        assert(Math.hypot(flying.x - expected.x, flying.y - expected.y) < .08,
-          'After the entry blend settles, cinematic flight must follow the curve without position lag');
+        const startPose = cinematicPose(chapter, entered.travel);
+        const remainingEntry = Math.hypot(entered.x - startPose.x, entered.y - startPose.y)
+          * Math.exp(-2 * (flying.time - entered.time));
+        assert(Math.hypot(flying.x - expected.x, flying.y - expected.y) < remainingEntry + .08,
+          'Cinematic flight must follow its curve with only the explicit entry blend remaining');
         await page.locator('#take-controls').click();
       }
     });

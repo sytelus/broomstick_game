@@ -41,7 +41,7 @@ try {
   });
   await server.listen();
   console.log(`Test server: http://${host}:${port}`);
-  for (const script of ['campaign.mjs', 'controls.mjs', 'journey.mjs', 'transitions.mjs']) {
+  for (const script of ['campaign.mjs', 'motion.mjs', 'rider-motion.mjs', 'controls.mjs', 'journey.mjs', 'transitions.mjs', 'motion-playback.mjs']) {
     if (interrupted) break;
     const code = await runScript(script);
     if (code !== 0) {

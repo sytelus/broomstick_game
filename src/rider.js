@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { sampleRiderMotion } from "./rider-motion.js";
 
 /**
  * Authored, skinned courier with locally stored flight clips. The saddle is the
@@ -16,6 +17,7 @@ export function createRider() {
   const mesh = createMeshHelpers();
   const broom = createBroom(group, mesh, props);
   const cat = createCat(group, mesh, props);
+  const catAnchor = cat.body.position.clone();
   for (const part of [broom.frame, broom.brush, cat.body, cat.tail]) bakeRigidPart(part);
 
   // Shape the existing straw fan into one sweeping mass rather than a straight
@@ -40,51 +42,53 @@ export function createRider() {
   let latestInputs = {};
   const offset = new THREE.Quaternion();
   const rotation = new THREE.Euler();
+  const riderFrame = new THREE.Quaternion();
+  const localFrame = new THREE.Quaternion();
+  const gripConstraints = [];
 
-  function addRotation(bone, x, y, z) {
+  function addRiderRotation(bone, x, y, z) {
     if (!bone) return;
+    // Bone local axes differ throughout this exported rig. Convert the shared
+    // rider-space airflow/lean into each bone's parent frame before applying it.
+    bone.parent.getWorldQuaternion(localFrame).invert().multiply(riderFrame);
     offset.setFromEuler(rotation.set(x, y, z));
-    bone.quaternion.multiply(offset);
+    offset.premultiply(localFrame).multiply(localFrame.invert());
+    bone.quaternion.premultiply(offset);
+    bone.updateWorldMatrix(false, true);
   }
 
   /** Absolute seconds make captures, time rewinds and chapter resets repeatable. */
   function update(time, inputs = {}) {
     latestTime = Number.isFinite(time) ? Math.max(0, time) : 0;
     latestInputs = inputs;
-    const bank = THREE.MathUtils.clamp(Number(inputs.bank) || 0, -1.2, 1.2);
-    const pitch = THREE.MathUtils.clamp(Number(inputs.pitch) || 0, -.8, .8);
-    const speed = THREE.MathUtils.clamp(Number(inputs.speed) || 0, 0, 60);
-    const wind = THREE.MathUtils.clamp(speed / 25, 0, 1.5);
+    const pose = sampleRiderMotion(latestTime, inputs);
     ambientFill.value = THREE.MathUtils.clamp(Number(inputs.ambientFill) || 0, 0, .25);
 
     if (mixer) {
-      const flight = THREE.MathUtils.smoothstep(speed, 2, 9.5);
-      const boost = THREE.MathUtils.smoothstep(speed, 12, 22);
-      actions.Hover?.setEffectiveWeight(1 - flight);
-      actions.Cruise?.setEffectiveWeight(flight * (1 - boost));
-      actions.Boost?.setEffectiveWeight(flight * boost);
+      for (const [name, weight] of Object.entries(pose.weights)) actions[name]?.setEffectiveWeight(weight);
       // PropertyMixer may skip an unchanged sampled track. Restore the previous
       // unmodified pose first, including when paused at an identical timestamp.
       for (const entry of additiveBases) entry.bone.quaternion.copy(entry.quaternion);
-      mixer.setTime(latestTime);
+      mixer.setTime(pose.clipTime);
       for (const entry of additiveBases) entry.quaternion.copy(entry.bone.quaternion);
+      group.updateWorldMatrix(true, true);
+      group.getWorldQuaternion(riderFrame);
+      for (const grip of gripConstraints) grip.capture();
       const weights = group.userData.character.weights;
       group.userData.character.ambientFill = ambientFill.value;
       for (const name of ["Hover", "Cruise", "Boost"]) weights[name] = actions[name]?.getEffectiveWeight() ?? 0;
-      addRotation(bones.Head, -pitch * .12, -bank * .08, bank * .18);
-      addRotation(bones.Bag, Math.sin(latestTime * 2.1) * wind * .012, 0, -bank * .09);
-      for (let i = 0; i < 8; i++) {
-        addRotation(bones[`Hem${i}`], 0, 0, bank * .035 * Math.cos(i * Math.PI / 4));
-      }
+      for (const [name, angles] of Object.entries(pose.rotations)) addRiderRotation(bones[name], ...angles);
+      // Tucking the chest must not drag the wrists off the broom. Solve both
+      // elbows against the authored grips, retaining each sampled wrist angle.
+      group.userData.character.gripError = Math.max(0, ...gripConstraints.map((grip) => grip.solve()));
+      group.userData.character.motion = pose.response;
     }
-    broom.brush.rotation.set(
-      Math.sin(latestTime * 3.1) * .012 + wind * .025,
-      Math.sin(latestTime * 2.4) * .012 - bank * .035,
-      0,
-    );
-    cat.body.rotation.z = bank * .035;
-    cat.body.rotation.x = Math.sin(latestTime * 2.2) * .012;
-    cat.tail.rotation.z = Math.sin(latestTime * 1.8) * .12 - bank * .12;
+    broom.brush.rotation.set(...pose.brushRotation);
+    cat.body.position.set(catAnchor.x + pose.cat.position[0], catAnchor.y + pose.cat.position[1], catAnchor.z + pose.cat.position[2]);
+    cat.body.rotation.set(...pose.cat.rotation);
+    cat.body.scale.y = pose.cat.compression;
+    cat.tail.rotation.set(...pose.cat.tailRotation);
+    group.userData.motion = pose.response;
   }
 
   const ready = new GLTFLoader().loadAsync("/models/rider/courier.glb").then((gltf) => {
@@ -146,8 +150,12 @@ export function createRider() {
       clips: Object.keys(actions),
       weights: {},
     };
-    for (const name of ["Head", "Bag", ...Array.from({ length: 8 }, (_, i) => `Hem${i}`)]) {
-      if (bones[name]) additiveBases.push({ bone: bones[name], quaternion: bones[name].quaternion.clone() });
+    // Include IK-modified arms as well as secondary bones in the base guard.
+    for (const bone of Object.values(bones)) additiveBases.push({ bone, quaternion: bone.quaternion.clone() });
+    for (const side of ["L", "R"]) {
+      if (bones[`UpperArm${side}`] && bones[`Forearm${side}`] && bones[`Hand${side}`]) {
+        gripConstraints.push(createGripConstraint(bones[`UpperArm${side}`], bones[`Forearm${side}`], bones[`Hand${side}`]));
+      }
     }
     update(latestTime, latestInputs);
   });
@@ -160,6 +168,67 @@ export function createRider() {
       mixer?.stopAllAction();
       if (character) mixer?.uncacheRoot(character);
       releaseResources(group);
+    },
+  };
+}
+
+/** Analytic two-bone IK, with the authored elbow as its bend-plane hint. */
+function createGripConstraint(upper, lower, hand) {
+  const target = new THREE.Vector3();
+  const shoulder = new THREE.Vector3();
+  const elbow = new THREE.Vector3();
+  const wrist = new THREE.Vector3();
+  const pole = new THREE.Vector3();
+  const direction = new THREE.Vector3();
+  const elbowTarget = new THREE.Vector3();
+  const sourceDirection = new THREE.Vector3();
+  const targetDirection = new THREE.Vector3();
+  const targetRotation = new THREE.Quaternion();
+  const parentRotation = new THREE.Quaternion();
+  const inverseParentRotation = new THREE.Quaternion();
+  const correction = new THREE.Quaternion();
+  let upperLength = 0, lowerLength = 0;
+
+  function aim(bone, child, destination) {
+    bone.getWorldPosition(shoulder);
+    child.getWorldPosition(wrist);
+    sourceDirection.subVectors(wrist, shoulder).normalize();
+    targetDirection.subVectors(destination, shoulder).normalize();
+    correction.setFromUnitVectors(sourceDirection, targetDirection);
+    bone.parent.getWorldQuaternion(parentRotation);
+    inverseParentRotation.copy(parentRotation).invert();
+    correction.premultiply(inverseParentRotation).multiply(parentRotation);
+    bone.quaternion.premultiply(correction);
+    bone.updateWorldMatrix(false, true);
+  }
+
+  return {
+    capture() {
+      upper.getWorldPosition(shoulder);
+      lower.getWorldPosition(elbow);
+      hand.getWorldPosition(target);
+      hand.getWorldQuaternion(targetRotation);
+      pole.subVectors(elbow, shoulder);
+      upperLength = shoulder.distanceTo(elbow);
+      lowerLength = elbow.distanceTo(target);
+    },
+    solve() {
+      upper.getWorldPosition(shoulder);
+      direction.subVectors(target, shoulder);
+      const distance = THREE.MathUtils.clamp(direction.length(), Math.abs(upperLength - lowerLength) + .0001, upperLength + lowerLength - .0001);
+      direction.normalize();
+      pole.addScaledVector(direction, -pole.dot(direction));
+      if (pole.lengthSq() < .000001) pole.set(1, 0, 0).addScaledVector(direction, -direction.x);
+      pole.normalize();
+      const along = (upperLength * upperLength - lowerLength * lowerLength + distance * distance) / (2 * distance);
+      const height = Math.sqrt(Math.max(0, upperLength * upperLength - along * along));
+      elbowTarget.copy(shoulder).addScaledVector(direction, along).addScaledVector(pole, height);
+      aim(upper, lower, elbowTarget);
+      aim(lower, hand, target);
+      hand.parent.getWorldQuaternion(parentRotation).invert();
+      hand.quaternion.copy(parentRotation).multiply(targetRotation);
+      hand.updateWorldMatrix(false, true);
+      return hand.getWorldPosition(wrist).distanceTo(target);
     },
   };
 }
@@ -399,8 +468,11 @@ function taperedBundle(curve, width) {
 function createCat(parent, mesh, m) {
   const body = new THREE.Group();
   const tail = new THREE.Group();
+  body.name = "Cat passenger";
+  tail.name = "Cat balance tail";
   parent.add(body);
-  body.position.set(0.13, 0.53, -1.3);
+  // The reference passenger boards behind the rider, beside the straw binding.
+  body.position.set(-.18, .34, .79);
   body.add(tail);
   tail.position.set(0.05, 0.05, 0.17);
   mesh.ellipsoid(body, m.cat, [0, 0.13, 0], [0.14, 0.22, 0.2]);
