@@ -1,0 +1,25 @@
+{
+  "asset": "Authored broom courier",
+  "source": "tools/build-rider.py",
+  "provenance": "Created locally for this project in Blender; no original video assets or external character model used.",
+  "license": "Project-authored; no separate license declaration",
+  "testedWith": "Blender 4.3.2",
+  "runtime": "courier.glb",
+  "files": [
+    {
+      "file": "courier.glb",
+      "bytes": 1724592,
+      "sha256": "f8b45e3e5afcc758b3dd921243387232fe949b20ccaa0e4671b861ec6d00529e"
+    },
+    {
+      "file": "courier.blend",
+      "bytes": 951143,
+      "sha256": "becf8212339e0fcb9ca7e8cdf0d53018915866ce055b3428e03f14097e3bf2d2"
+    },
+    {
+      "file": "preview.png",
+      "bytes": 66386,
+      "sha256": "fd59e98a8b305f8c849e562ca18b36bc1095304fb851b0f8598bf6ef947d2926"
+    }
+  ]
+}

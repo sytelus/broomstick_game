@@ -1,6 +1,8 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { createPasture } from "./pasture.js";
+import { createTrailSurface } from "./trail-surface.js";
+import { createModelTreeField } from "./model-assets.js";
 import {
   seededRandom,
   canvasTexture,
@@ -11,7 +13,7 @@ import {
 } from "./vegetation.js";
 
 /** A continuous wildflower lane, with close scenery modeled in world units. */
-export function createMeadow() {
+export function createMeadow(options = {}) {
   const group = new THREE.Group();
   group.name = "Wildflower valley";
   const colliders = [];
@@ -34,17 +36,20 @@ export function createMeadow() {
   const darkwood = mat("#c6c8b6", { map: woodMap });
   const wood = mat("#e0dcc0", { map: woodMap });
   for (const material of [darkwood, wood]) {
+    material.normalMap = assetTexture("/assets/bark-normal.jpg", [1, 3], false);
+    material.roughnessMap = assetTexture("/assets/bark-roughness.jpg", [1, 3], false);
+    material.normalScale = new THREE.Vector2(.48, .48);
     material.onBeforeCompile = (shader) => {
       shader.fragmentShader = shader.fragmentShader.replace(
         "#include <map_fragment>",
         `
         #include <map_fragment>
         float grain = dot(diffuseColor.rgb, vec3(.2126, .7152, .0722));
-        diffuseColor.rgb = vec3(.045, .047, .032) + grain * vec3(1.5, 1.28, .9);
+        diffuseColor.rgb = vec3(.13, .135, .115) + grain * vec3(1.25, 1.2, 1.03);
       `,
       );
     };
-    material.customProgramCacheKey = () => "weathered-grey-wood";
+    material.customProgramCacheKey = () => "weathered-grey-wood-v2";
   }
   const cream = mat("#e7dfbd"),
     green = mat("#557762"),
@@ -138,43 +143,39 @@ export function createMeadow() {
   groundGeo.computeVertexNormals();
   mesh(groundGeo, groundMaterial).castShadow = false;
 
-  // The lane is narrow and uneven, with depressed wheel ruts and a grassy spine.
-  const pathMaterial = mat("#ffffff", {
-    map: assetTexture("/assets/dirt-color.jpg", [1.3, 118]),
-    normalMap: assetTexture("/assets/dirt-normal.jpg", [1.3, 118], false),
-    roughnessMap: assetTexture("/assets/dirt-roughness.jpg", [1.3, 118], false),
-    normalScale: new THREE.Vector2(0.38, 0.38),
-  });
-  // Remap the dark photographic soil to the pale, dusty lane in the reference.
-  // Keep its mineral detail while removing the strong chocolate-brown cast.
-  pathMaterial.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace(
-      "#include <map_fragment>",
-      `
-      #include <map_fragment>
-      float mineral = dot(diffuseColor.rgb, vec3(.2126, .7152, .0722));
-      diffuseColor.rgb = vec3(.12, .095, .06) + mineral * vec3(1.4, 1.25, .95);
-    `,
-    );
-  };
-  pathMaterial.customProgramCacheKey = () => "pale-mineral-lane";
-  const pathGeo = new THREE.PlaneGeometry(3.5, 410, 16, 240);
-  pathGeo.rotateX(-Math.PI / 2);
-  const pathVertices = pathGeo.attributes.position;
-  for (let index = 0; index < pathVertices.count; index++) {
-    const z = pathVertices.getZ(index) - 50;
-    const localX = pathVertices.getX(index);
-    const widthVariation =
-      1 + Math.sin(z * 0.11) * 0.09 + Math.cos(z * 0.23) * 0.055;
-    const x = localX * widthVariation + Math.sin(z * 0.024) * 0.35;
-    const rut =
-      Math.exp(-Math.pow((Math.abs(localX) - 0.93) / 0.31, 2)) * 0.045;
-    pathVertices.setXYZ(index, x, terrainY(x, z) + 0.025 - rut, z);
-  }
-  pathGeo.computeVertexNormals();
-  mesh(pathGeo, pathMaterial).castShadow = false;
+  group.add(createTrailSurface(terrainY));
 
-  const vegetation = createVegetation(group, terrainY, random, { colliders });
+  const vegetation = createVegetation(group, terrainY, random, { trees: false });
+  const treePositions = vegetation.treePositions.map(([x, z, height], index) => ({
+    x, z, height,
+    species: index % 3 === 0 ? "beech" : "maple",
+  }));
+  // Keep the view above the lane open; the closest crowns frame its sides.
+  Object.assign(treePositions[0], { x: -24, z: 101, height: 24 });
+  Object.assign(treePositions[4], { x: 25, z: 37, height: 22 });
+  Object.assign(treePositions[5], { x: 43, z: 81, height: 24 });
+  treePositions.push(
+    { x: -24, z: 76, height: 23, species: "chestnut" },
+    { x: -27, z: 33, height: 25, species: "chestnut" },
+  );
+  const treeRandom = seededRandom(51449);
+  for (let index = 0; index < 72; index++) {
+    const side = index % 2 ? -1 : 1;
+    treePositions.push({
+      x: side * (32 + treeRandom() * 72),
+      z: 140 - treeRandom() * 410,
+      height: 13 + treeRandom() * 16,
+      species: index % 4 === 0 ? "beech" : "maple",
+      rotation: treeRandom() * Math.PI * 2,
+    });
+  }
+  const woodland = createModelTreeField({
+    positions: treePositions,
+    groundHeight: terrainY,
+    colliders,
+    quality: options.quality,
+  });
+  group.add(woodland.group);
 
   // Small, distinct blooms sit on bending stems instead of forming a flat carpet.
   function flowerGeo(type) {
@@ -330,11 +331,11 @@ export function createMeadow() {
       x: x + Math.sin(z * 0.024) * 0.35,
       y: terrainY(x, z) + 0.035,
       z,
-      sx: range(0.025, 0.12),
-      sy: range(0.018, 0.065),
-      sz: range(0.03, 0.16),
+      sx: range(0.018, 0.085),
+      sy: range(0.01, 0.035),
+      sz: range(0.025, 0.1),
       ry: random() * Math.PI * 2,
-      color: new THREE.Color().setHSL(0.1, range(0.05, 0.15), range(0.3, 0.62)),
+      color: new THREE.Color().setHSL(0.1, range(0.05, 0.15), range(0.25, 0.47)),
     });
   }
   instances(new THREE.SphereGeometry(1, 6, 4), mat("#ffffff"), stones);
@@ -344,7 +345,7 @@ export function createMeadow() {
     wires = [];
   for (const side of [-1, 1])
     for (let z = -225; z < 135; z += 3.4) {
-      const x = side * 3.8 + Math.sin(z * 0.024) * 0.22;
+      const x = side * 5.1 + Math.sin(z * 0.024) * 0.35;
       const y = terrainY(x, z);
       posts.push({
         x,
@@ -382,23 +383,6 @@ export function createMeadow() {
   instances(new THREE.BoxGeometry(1, 1, 1), wood, rails, true);
   instances(new THREE.BoxGeometry(1, 1, 1), mat("#697162"), wires);
 
-  // Shallow wheel ruts hold small reflective pools.
-  const puddleMaterial = mat("#59655b", {
-    roughness: 0.15,
-    metalness: 0.28,
-    transparent: true,
-    opacity: 0.68,
-    depthWrite: false,
-  });
-  for (let index = 0; index < 20; index++) {
-    const z = range(-205, 120),
-      x = (index % 2 ? 0.86 : -0.86) + Math.sin(z * 0.024) * 0.35;
-    const geometry = new THREE.CircleGeometry(1, 18);
-    geometry.rotateX(-Math.PI / 2);
-    const puddle = mesh(geometry, puddleMaterial, x, terrainY(x, z) + 0.018, z);
-    puddle.scale.set(range(0.22, 0.48), 1, range(0.45, 1.6));
-    puddle.castShadow = false;
-  }
   // A stone-and-plaster cottage with shutters, rafters and individually patterned roof tiles.
   const stoneMat = mat("#fbf7eb", {
     map: assetTexture("/assets/cottage-color.jpg", [2, 1.5]),
@@ -819,10 +803,12 @@ export function createMeadow() {
     geometry.computeVertexNormals();
     mesh(
       geometry,
-      new THREE.MeshBasicMaterial({
-        color: "#ffffff",
-        vertexColors: true,
-        fog: false,
+      new THREE.MeshStandardMaterial({
+        color: "#ffffff", vertexColors: true, roughness: 1,
+        map: assetTexture("/assets/ground-color.jpg", [95, 22]),
+        normalMap: assetTexture("/assets/ground-normal.jpg", [95, 22], false),
+        normalScale: new THREE.Vector2(.7, .7),
+        envMapIntensity: .5,
       }),
     ).castShadow = false;
   }
@@ -897,10 +883,11 @@ export function createMeadow() {
   const pasture = createPasture(terrainY);
   group.add(pasture.group);
   colliders.push(...pasture.colliders);
-  function update(time, dt) {
+  function update(time, dt, player) {
     flowerWind.value = time;
     pasture.update(time);
     vegetation.update(time);
+    woodland.update(time, dt, player);
     sails.rotation.z = time * 0.15;
     smokePuffs.forEach((m, i) => {
       let life = (time * 0.07 + i / smokePuffs.length) % 1;
@@ -985,5 +972,10 @@ export function createMeadow() {
   }
   bakeStatic(sails);
   bakeStatic(group);
-  return { group, update, colliders, groundHeight: terrainY };
+  return {
+    group, update, colliders, groundHeight: terrainY,
+    ready: woodland.ready,
+    setQuality: woodland.setQuality,
+    dispose: woodland.dispose,
+  };
 }

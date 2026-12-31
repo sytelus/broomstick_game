@@ -6,7 +6,10 @@ try {
   const state = () => flightState(page);
 
   await test.check('welcome loads', async () => {
-    assert.equal((await state()).mode, 'welcome');
+    const loaded = await state();
+    assert.equal(loaded.mode, 'welcome');
+    assert.equal(loaded.assetsReady, true);
+    assert.deepEqual(loaded.assetErrors, []);
     assert(await page.locator('#start').isVisible());
   });
   await test.check('start flight', async () => {

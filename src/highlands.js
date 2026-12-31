@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { createModelTreeField } from "./model-assets.js";
 import {
   seededRandom,
   assetTexture,
@@ -126,137 +127,26 @@ export function countrysideGrass(
   });
 }
 
-/** Continuous trunks and layered sprays; positions choose the chapter's tree line. */
+/** Reuse authored trees across rural chapters, with world-owned model resources. */
 export function ruralTreeField(
   group,
   groundHeight,
-  random,
-  windTime,
+  _random,
+  _windTime,
   positions,
+  options = {},
 ) {
-  const range = (a, b) => a + random() * (b - a);
-  const bark = new THREE.MeshStandardMaterial({
-    color: "#b5beb0",
-    map: assetTexture("/assets/bark-color.jpg", [2, 4]),
-    normalMap: assetTexture("/assets/bark-normal.jpg", [2, 4], false),
-    roughness: 1,
-    normalScale: new THREE.Vector2(0.7, 0.7),
+  const woodland = createModelTreeField({
+    positions: positions.map(([x, z, height], index) => ({
+      x, z, height,
+      species: index % 3 === 0 ? "beech" : "maple",
+      rotation: index * 2.399,
+    })),
+    groundHeight,
+    quality: options.quality,
   });
-  const foliage = new THREE.MeshStandardMaterial({
-    color: "#e0e8d3",
-    map: assetTexture("/assets/leafy-branch.png"),
-    alphaTest: 0.48,
-    alphaToCoverage: true,
-    side: THREE.DoubleSide,
-    roughness: 1,
-    envMapIntensity: 0.35,
-  });
-  addVegetationWind(foliage, windTime, 0.045);
-  const woodCells = new Map(),
-    leaves = [];
-  function wood(points, radius, cell, tipRadius = 0.15) {
-    const curve = new THREE.CatmullRomCurve3(
-      points.map((p) => new THREE.Vector3(...p)),
-    );
-    const geometry = new THREE.TubeGeometry(curve, 22, 1, 9, false);
-    const p = geometry.attributes.position;
-    const v = new THREE.Vector3();
-    for (let ring = 0; ring <= 22; ring++) {
-      const t = ring / 22,
-        center = curve.getPointAt(t);
-      const scale =
-        radius * (1 - t * (1 - tipRadius)) * (1 + Math.exp(-t * 24) * 0.35);
-      for (let side = 0; side <= 9; side++) {
-        const index = ring * 10 + side;
-        v.fromBufferAttribute(p, index)
-          .sub(center)
-          .multiplyScalar(scale)
-          .add(center);
-        p.setXYZ(index, v.x, v.y, v.z);
-      }
-    }
-    geometry.computeVertexNormals();
-    if (!woodCells.has(cell)) woodCells.set(cell, []);
-    woodCells.get(cell).push(geometry);
-  }
-  for (const [index, position] of positions.entries()) {
-    const [x, z, height = 18] = position;
-    const y = groundHeight(x, z),
-      radius = height * 0.026,
-      crown = height * 0.33;
-    const lean = range(-1.5, 1.5),
-      cell = Math.floor(z / 120);
-    wood(
-      [
-        [x, y, z],
-        [x + 0.2, y + height * 0.3, z + 0.3],
-        [x + lean, y + height * 0.7, z - 0.2],
-        [x + lean * 1.2, y + height, z + 1],
-      ],
-      radius,
-      cell,
-    );
-    for (let branch = 0; branch < 5; branch++) {
-      const angle = branch * 2.399 + index;
-      wood(
-        [
-          [x, y + height * 0.48, z],
-          [
-            x + Math.cos(angle) * crown * 0.55,
-            y + height * 0.72,
-            z + Math.sin(angle) * crown * 0.55,
-          ],
-          [
-            x + Math.cos(angle) * crown,
-            y + height * 0.87,
-            z + Math.sin(angle) * crown,
-          ],
-        ],
-        radius * 0.4,
-        cell,
-        0.08,
-      );
-    }
-    for (let leaf = 0; leaf < 280; leaf++) {
-      const lobe = leaf % 5,
-        angle = lobe * 2.399 + index;
-      const azimuth = random() * TAU,
-        vertical = range(-1, 1);
-      const distance = Math.pow(random(), 0.34) * crown * 0.66;
-      const ring = Math.sqrt(1 - vertical * vertical),
-        size = range(1.4, 2.7);
-      leaves.push({
-        x:
-          x +
-          Math.cos(angle) * crown * 0.45 +
-          Math.cos(azimuth) * ring * distance,
-        y: y + height * 0.77 + vertical * distance * 0.8,
-        z:
-          z +
-          Math.sin(angle) * crown * 0.45 +
-          Math.sin(azimuth) * ring * distance,
-        sx: size,
-        sy: size * range(0.8, 1.2),
-        sz: 1,
-        rx: range(-1.3, 1.3),
-        ry: random() * TAU,
-        rz: random() * TAU,
-        color: new THREE.Color().setHSL(0.25, 0.04, range(0.68, 1)),
-      });
-    }
-  }
-  for (const [cell, pieces] of woodCells) {
-    const mesh = new THREE.Mesh(mergeGeometries(pieces), bark);
-    mesh.name = `Rural tree branches ${cell}`;
-    mesh.castShadow = mesh.receiveShadow = true;
-    group.add(mesh);
-    pieces.forEach((piece) => piece.dispose());
-  }
-  instanceField(group, new THREE.PlaneGeometry(1, 1), foliage, leaves, {
-    cellLength: 120,
-    castShadow: true,
-    name: "Country tree canopies",
-  });
+  group.add(woodland.group);
+  return woodland;
 }
 
 export function highlandTrackX(z) {
@@ -524,7 +414,7 @@ export function createHighlands(options = {}) {
       range(-340, 160),
       range(10, 22),
     ]);
-  ruralTreeField(group, groundHeight, random, windTime, trees);
+  const woodland = ruralTreeField(group, groundHeight, random, windTime, trees, options);
   for (let ridge = 0; ridge < 3; ridge++) {
     const hill = new THREE.PlaneGeometry(850, 190, 90, 24);
     hill.rotateX(-Math.PI / 2);
@@ -570,8 +460,12 @@ export function createHighlands(options = {}) {
     colliders,
     obstacles,
     groundHeight,
-    update(time) {
+    ready: woodland.ready,
+    setQuality: woodland.setQuality,
+    dispose: woodland.dispose,
+    update(time, dt, player) {
       windTime.value = time;
+      woodland.update(time, dt, player);
     },
   };
 }

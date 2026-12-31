@@ -35,6 +35,7 @@ try {
   // strictPort prevents tests from silently running against somebody else's app.
   server = await createServer({
     root: projectRoot,
+    cacheDir: 'node_modules/.vite-tests',
     logLevel: 'warn',
     server: { host, port, strictPort: true, open: false, hmr: false },
   });

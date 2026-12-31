@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 // Opt-in real GPU draws verify that evicted/recreated scenery still renders.
 // This is deliberately separate from the inexpensive functional suite.
 const projectRoot = fileURLToPath(new URL('../', import.meta.url));
-const server = await createServer({ root: projectRoot, server: { host:'127.0.0.1',port:4176,strictPort:true,hmr:false }, logLevel:'warn' });
+const server = await createServer({ root: projectRoot, cacheDir: 'node_modules/.vite-render-check', server: { host:'127.0.0.1',port:4176,strictPort:true,hmr:false }, logLevel:'warn' });
 await server.listen();
 let browser;
 try {
@@ -22,6 +22,7 @@ try {
     await page.locator(index===4?'#explore':'#chapter-menu').click();
     await page.locator('.chapter-card').nth(index).click();
     await page.waitForLoadState('networkidle');
+    await page.waitForFunction(()=>window.__flight.getState().assetsReady);
     await page.evaluate(async()=>{
       window.__flight.resumeFrames();
       await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));

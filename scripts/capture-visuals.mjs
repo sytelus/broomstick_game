@@ -26,6 +26,7 @@ try {
   await fs.mkdir(output, { recursive: true });
   server = await createServer({
     root,
+    cacheDir: "node_modules/.vite-capture",
     server: { host: "127.0.0.1", port: 4175, strictPort: true, hmr: false },
   });
   await server.listen();

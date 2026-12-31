@@ -15,11 +15,15 @@ import { disposeWorld } from "./world-resources.js";
 import { createHighlands } from "./highlands.js";
 import { createHomecoming } from "./homecoming.js";
 import { createStorm } from "./storm.js";
+import { configureModelAssets } from "./model-assets.js";
 const $ = (id) => document.getElementById(id);
 const parameters = new URLSearchParams(location.search);
 // Review mode freezes a reproducible real render after all local assets load.
 // It never replaces the WebGL draw calls used by ordinary visual comparisons.
 const reviewMode = parameters.get("review") === "1";
+// Illustrated characters retain their painted colors in deep canopy/night shots.
+// This affects only the courier's material floor, never the environment lighting.
+const RIDER_AMBIENT_FILL = { forest: .12, storm: .12, city: .12, race: .12, homecoming: .12 };
 let renderer;
 try {
   renderer = new THREE.WebGLRenderer({
@@ -47,11 +51,12 @@ renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = !softwareRenderer;
 renderer.shadowMap.autoUpdate = false;
 renderer.shadowMap.needsUpdate = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.info.autoReset = false;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.04;
+configureModelAssets(renderer);
 const scene = new THREE.Scene(),
   camera = new THREE.PerspectiveCamera(
     54,
@@ -62,6 +67,10 @@ const scene = new THREE.Scene(),
 THREE.Cache.enabled = true;
 let texturesReady = false;
 let skyReady = false;
+let riderReady = false;
+let environmentReady = false;
+let environmentVersion = 0;
+const assetErrors = [];
 THREE.DefaultLoadingManager.onStart = () => {
   texturesReady = false;
 };
@@ -73,6 +82,12 @@ const atmosphere = createAtmosphere(scene, renderer, {
   }),
   rider = createRider();
 scene.add(rider.group);
+Promise.resolve(rider.ready).then(() => {
+  riderReady = true;
+}).catch((error) => {
+  reportAssetError("Rider", error);
+  riderReady = true;
+});
 Promise.resolve(atmosphere.ready).finally(() => {
   skyReady = true;
 });
@@ -251,6 +266,16 @@ function setChapter(index) {
     worlds.set(index, create ? create(options) : createChapter(chapter.id, options));
   }
   environment = worlds.get(index);
+  const version = ++environmentVersion;
+  environmentReady = false;
+  Promise.resolve(environment.ready).then(() => {
+    if (version === environmentVersion) environmentReady = true;
+  }).catch((error) => {
+    if (version !== environmentVersion) return;
+    reportAssetError(chapter.name, error);
+    // Keep the map and retry/reload controls usable after a failed download.
+    environmentReady = true;
+  });
   // Keep only the current and previous chapter; visiting ten scenes stays bounded.
   worlds.delete(index);
   worlds.set(index, environment);
@@ -263,6 +288,7 @@ function setChapter(index) {
   environment.setQuality?.(quality);
   scene.add(environment.group);
   atmosphere.set(chapter.id);
+  rendering.setChapter?.(chapter.id);
   setupRings();
   $("chapter-name").textContent = chapters[index].name;
   $("cinema-name").textContent = chapters[index].name;
@@ -276,6 +302,12 @@ function setChapter(index) {
   collisionCooldown = 2;
   updateObjective();
   updateMap();
+}
+function reportAssetError(label, error) {
+  const message = `${label} could not finish loading. Reload to retry.`;
+  assetErrors.push(message);
+  console.error(message, error);
+  toast(message);
 }
 function toast(message) {
   $("toast").textContent = message;
@@ -673,6 +705,7 @@ let captureFrozen = false;
 function update(dt, snapCamera = false) {
   const moving =
     (state.mode === "play" || state.mode === "cinematic") &&
+    environmentReady && riderReady &&
     !state.paused &&
     !state.transition;
   const t = state.time;
@@ -767,6 +800,7 @@ function update(dt, snapCamera = false) {
     speed: state.speed,
     lift: state.vy,
     acceleration: (state.speed - previousSpeed) / Math.max(dt, 0.016),
+    ambientFill: RIDER_AMBIENT_FILL[chapters[state.chapter].id] ?? 0,
   });
   previousSpeed = state.speed;
   const cameraProfile = CAMERA_PROFILES[state.chapter];
@@ -899,6 +933,14 @@ window.__flight = {
     review: reviewMode,
     softwareRenderer: Boolean(softwareRenderer),
     compatibilityRendering: Boolean(compatibilityRendering),
+    assetsReady: environmentReady && riderReady && texturesReady && skyReady && assetErrors.length === 0,
+    assetErrors: [...assetErrors],
+    renderingFeatures: rendering.features,
+    character: rider.group.userData.character ? {
+      ...rider.group.userData.character,
+      clips: [...rider.group.userData.character.clips],
+      weights: { ...rider.group.userData.character.weights },
+    } : null,
     charmsVisible: rings.visible,
     pixelRatio: renderer.getPixelRatio(),
     camera: {
@@ -912,7 +954,7 @@ window.__flight = {
 function animate() {
   requestAnimationFrame(animate);
   if (captureFrozen) return;
-  if (reviewMode && (!texturesReady || !skyReady)) return;
+  if (reviewMode && (!texturesReady || !skyReady || !environmentReady || !riderReady)) return;
   const dt = reviewMode ? 0 : Math.min(clock.getDelta(), 0.1);
   if (!state.paused) state.time += dt;
   update(state.paused ? 0 : dt, reviewMode);
@@ -924,6 +966,8 @@ function animate() {
     frames >= (reviewMode ? 1 : 3) &&
     texturesReady &&
     skyReady &&
+    environmentReady &&
+    riderReady &&
     document.documentElement.dataset.ready !== "true"
   ) {
     $("loading").classList.add("done");

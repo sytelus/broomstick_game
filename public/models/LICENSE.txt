@@ -1,0 +1,7 @@
+Tree assets by tevy.dev, released under CC0 1.0 Universal.
+
+Source and permission: https://tevy.dev/docs
+License deed: https://creativecommons.org/publicdomain/zero/1.0/
+Legal text: https://creativecommons.org/publicdomain/zero/1.0/legalcode
+
+Pinned source URLs, version, byte sizes, and SHA-256 hashes are recorded in ../assets/sources.json. Original GLB files are unmodified; summer-only maple foliage and wind are selected in application code.

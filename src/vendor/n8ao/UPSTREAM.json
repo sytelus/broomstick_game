@@ -1,0 +1,11 @@
+{
+  "name": "n8ao",
+  "version": "2.1.2",
+  "upstream": "https://github.com/N8python/n8ao",
+  "archive": "https://registry.npmjs.org/n8ao/-/n8ao-2.1.2.tgz",
+  "archiveSha256": "fdd9603e8346df233b8d6c81fbbc94f10237176de98dbc5ec3ccc8faf6a3b43b",
+  "license": "CC0-1.0",
+  "patches": [
+    "N8AOPass.js: remove the unused N8AOPostPass import and re-export. Omit N8AOPostPass.js, whose adapter depends on the separate postprocessing package. All other source files are unchanged."
+  ]
+}

@@ -97,14 +97,14 @@ export function addVegetationWind(
   material.customProgramCacheKey = () => `vegetation-${amplitude}-${rooted}`;
 }
 
-/** Ten individually bent ribbons, with no transparent cards or square shadows. */
+/** Nine individually bent blades, including broader leaves among fine grass. */
 export function grassTuftGeometry() {
   const random = seededRandom(9147);
   const positions = [],
     colors = [],
     indices = [];
-  const rootColor = new THREE.Color("#657e4b");
-  const tipColor = new THREE.Color("#acb976");
+  const rootColor = new THREE.Color("#496c40");
+  const tipColor = new THREE.Color("#a8b870");
   const color = new THREE.Color();
   for (let blade = 0; blade < 9; blade++) {
     const angle = random() * Math.PI * 2;
@@ -113,7 +113,7 @@ export function grassTuftGeometry() {
     const rootX = Math.cos(rootAngle) * rootRadius;
     const rootZ = Math.sin(rootAngle) * rootRadius;
     const height = 0.47 + random() * 0.53;
-    const width = 0.012 + random() * 0.016;
+    const width = blade % 3 === 0 ? .045 + random() * .025 : .014 + random() * .02;
     const bend = 0.12 + random() * 0.3;
     const first = positions.length / 3;
     for (let segment = 0; segment < 4; segment++) {
@@ -221,6 +221,7 @@ function branchInstance(start, end, radius) {
 /** Dense oak-like canopies made from branched wood and foliage, never solid balls. */
 export function createVegetation(group, terrainHeight, random, options = {}) {
   const range = (a, b) => a + random() * (b - a);
+  const includeTrees = options.trees !== false;
   const windTime = { value: 0 };
   const leafMaterial = new THREE.MeshStandardMaterial({
     color: "#ffffff",
@@ -262,15 +263,15 @@ export function createVegetation(group, terrainHeight, random, options = {}) {
   };
   grassMaterial.customProgramCacheKey = () => "curved-grass-translucency";
 
-  const barkMaterial = new THREE.MeshStandardMaterial({
+  const barkMaterial = includeTrees ? new THREE.MeshStandardMaterial({
     color: "#d3d0b4",
     map: assetTexture("/assets/bark-color.jpg", [1, 2]),
     normalMap: assetTexture("/assets/bark-normal.jpg", [1, 2], false),
     roughnessMap: assetTexture("/assets/bark-roughness.jpg", [1, 2], false),
     normalScale: new THREE.Vector2(0.65, 0.65),
     roughness: 1,
-  });
-  const branchGeometry = new THREE.CylinderGeometry(0.6, 1, 1, 9, 1);
+  }) : null;
+  const branchGeometry = includeTrees ? new THREE.CylinderGeometry(0.6, 1, 1, 9, 1) : null;
   const cardGeometry = new THREE.PlaneGeometry(1, 1);
   const branches = [],
     leaves = [],
@@ -313,7 +314,7 @@ export function createVegetation(group, terrainHeight, random, options = {}) {
     });
   }
 
-  for (const tree of trees) {
+  for (const tree of includeTrees ? trees : []) {
     const { x, z, height, detail } = tree;
     const y = terrainHeight(x, z);
     const leanX = range(-1.5, 1.5),
@@ -479,16 +480,18 @@ export function createVegetation(group, terrainHeight, random, options = {}) {
       });
     }
   }
-  instanceField(group, branchGeometry, barkMaterial, branches, {
-    cellLength: 130,
-    castShadow: true,
-    name: "Oak branches",
-  });
-  instanceField(group, cardGeometry, leafMaterial, leaves, {
-    cellLength: 100,
-    castShadow: true,
-    name: "Oak foliage",
-  });
+  if (includeTrees) {
+    instanceField(group, branchGeometry, barkMaterial, branches, {
+      cellLength: 130,
+      castShadow: true,
+      name: "Oak branches",
+    });
+    instanceField(group, cardGeometry, leafMaterial, leaves, {
+      cellLength: 100,
+      castShadow: true,
+      name: "Oak foliage",
+    });
+  }
   instanceField(group, cardGeometry, leafMaterial, shrubs, {
     cellLength: 100,
     name: "Hedgerow",
@@ -506,20 +509,20 @@ export function createVegetation(group, terrainHeight, random, options = {}) {
       : 1.9 + Math.pow(random(), 1.6) * 64;
     const x = side * distance + Math.sin(z * 0.025) * 0.34;
     if (Math.abs(x + 7.5) < 4.8 && Math.abs(z - 52) < 4.4) continue;
-    const vergeHeight = distance < 3.4 ? 0.7 : 0.94;
+    const vergeHeight = distance < 3.4 ? 1.05 : 1.18;
     const patchHeight = 0.9 + Math.sin(x * 0.34 + z * 0.19) * 0.18;
     grasses.push({
       x,
       y: terrainHeight(x, z) - 0.015,
       z,
-      sx: range(0.85, 1.45),
-      sy: range(0.48, 1.12) * vergeHeight * patchHeight,
-      sz: range(0.85, 1.45),
+      sx: range(0.9, 1.55),
+      sy: range(0.65, 1.28) * vergeHeight * patchHeight,
+      sz: range(0.9, 1.55),
       ry: random() * Math.PI * 2,
       color: new THREE.Color().setHSL(
         range(0.18, 0.25),
         range(0.025, 0.1),
-        range(0.76, 0.98),
+        range(0.65, 0.92),
       ),
     });
   }

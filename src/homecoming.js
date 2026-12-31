@@ -190,7 +190,7 @@ export function createHomecoming(options = {}) {
       range(-310, 160),
       range(14, 26),
     ]);
-  ruralTreeField(group, groundHeight, random, windTime, treePositions);
+  const woodland = ruralTreeField(group, groundHeight, random, windTime, treePositions, options);
   for (const [x, z, height] of treePositions.slice(0, 12)) {
     const y = groundHeight(x, z),
       radius = height * 0.035;
@@ -708,8 +708,12 @@ export function createHomecoming(options = {}) {
     colliders,
     obstacles,
     landing,
-    update(time) {
+    ready: woodland.ready,
+    setQuality: woodland.setQuality,
+    dispose: woodland.dispose,
+    update(time, dt, player) {
       windTime.value = time;
+      woodland.update(time, dt, player);
       sails.rotation.z = time * 0.11;
       ringMaterial.emissiveIntensity = 1.1 + Math.sin(time * 1.2) * 0.2;
       landingDisc.material.opacity = 0.045 + Math.sin(time * 1.2) * 0.01;

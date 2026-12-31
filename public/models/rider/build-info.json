@@ -1,0 +1,12 @@
+{
+  "authoring": "Blender 4.3.2",
+  "bones": 29,
+  "materials": 8,
+  "vertices": 23165,
+  "triangles": 44844,
+  "clips": [
+    "Hover",
+    "Cruise",
+    "Boost"
+  ]
+}

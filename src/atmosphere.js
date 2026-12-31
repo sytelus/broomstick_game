@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import { RGBELoader } from "three/addons/loaders/RGBELoader.js";
+import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
+import { SunLight } from "three/addons/lights/SunLight.js";
 
 const DAYLIGHT_URL = "/assets/daylight.hdr";
 const TAU = Math.PI * 2;
@@ -15,7 +16,7 @@ const CHAPTER_LIGHTING = [
     fogDensity: 0.0018,
     sun: "#fff1cd",
     sunIntensity: 2.9,
-    hemisphereIntensity: 1.18,
+    hemisphereIntensity: 0.78,
     environmentIntensity: 0.45,
     backgroundIntensity: 1.15,
   },
@@ -27,7 +28,7 @@ const CHAPTER_LIGHTING = [
     fogDensity: 0.0018,
     sun: "#fff1d2",
     sunIntensity: 3.1,
-    hemisphereIntensity: 0.82,
+    hemisphereIntensity: 0.64,
     environmentIntensity: 0.4,
     backgroundIntensity: 0.9,
   },
@@ -39,7 +40,7 @@ const CHAPTER_LIGHTING = [
     fogDensity: 0.008,
     sun: "#bdebf7",
     sunIntensity: 2.3,
-    hemisphereIntensity: 0.6,
+    hemisphereIntensity: 0.48,
     environmentIntensity: 0.2,
     backgroundIntensity: 0.45,
   },
@@ -51,7 +52,7 @@ const CHAPTER_LIGHTING = [
     fogDensity: 0.0015,
     sun: "#fff1d4",
     sunIntensity: 3.5,
-    hemisphereIntensity: 0.75,
+    hemisphereIntensity: 0.61,
     environmentIntensity: 0.55,
     backgroundIntensity: 0.95,
   },
@@ -94,7 +95,7 @@ const ATMOSPHERE_PRESETS = {
     fog: "#a8c6ce",
     fogDensity: 0.0021,
     sunIntensity: 3.1,
-    hemisphereIntensity: 1.05,
+    hemisphereIntensity: 0.75,
     environmentIntensity: 0.4,
   },
   coast: CHAPTER_LIGHTING[3],
@@ -446,6 +447,42 @@ function findSunDirection(texture) {
     : DEFAULT_SUN_DIRECTION.clone();
 }
 
+// The photograph's solar disk is ~60,000 in linear luminance while almost all
+// sky pixels are below 3. Feeding that disk into diffuse IBL adds an unshadowed
+// second sun. Keep the original HDR for the visible sky; give PMREM a temporary
+// copy with only extreme highlights bounded, since SunLight supplies the direct
+// illumination and specular highlight with proper cast shadows.
+function createSkyIllumination(texture) {
+  const { data, width, height } = texture.image;
+  const pixels = data.slice();
+  const halfFloat = texture.type === THREE.HalfFloatType;
+  const decode = halfFloat ? THREE.DataUtils.fromHalfFloat : (value) => value;
+  const encode = halfFloat ? THREE.DataUtils.toHalfFloat : (value) => value;
+  const maxLuminance = 8;
+  for (let offset = 0; offset < pixels.length; offset += 4) {
+    const r = decode(pixels[offset]);
+    const g = decode(pixels[offset + 1]);
+    const b = decode(pixels[offset + 2]);
+    const luminance = r * 0.2126 + g * 0.7152 + b * 0.0722;
+    if (luminance <= maxLuminance) continue;
+    const scale = maxLuminance / luminance;
+    pixels[offset] = encode(r * scale);
+    pixels[offset + 1] = encode(g * scale);
+    pixels[offset + 2] = encode(b * scale);
+  }
+  // Texture.clone() shares its Source; use a new DataTexture so this cannot
+  // replace the background photograph's pixel buffer as a side effect.
+  const illumination = new THREE.DataTexture(
+    pixels, width, height, texture.format, texture.type,
+  );
+  illumination.mapping = texture.mapping;
+  illumination.colorSpace = texture.colorSpace;
+  illumination.flipY = texture.flipY;
+  illumination.minFilter = illumination.magFilter = THREE.LinearFilter;
+  illumination.needsUpdate = true;
+  return illumination;
+}
+
 /**
  * Shared lighting, photographic sky, and atmospheric layers.
  * Pass a renderer to enable prefiltered HDR illumination. The gradient sky and
@@ -460,19 +497,21 @@ export function createAtmosphere(scene, renderer = null, options = {}) {
   scene.add(sky, stars, haze, shafts);
 
   const hemisphere = new THREE.HemisphereLight("#c9e3ff", "#36492b", 0.65);
-  const sun = new THREE.DirectionalLight("#fff1cd", 3.35);
+  // r188's native two-cascade light follows the camera frustum. Unlike the old
+  // fixed 58 m shadow box, it shades near grass and distant architecture together
+  // without modifying any foliage or skinning shaders via onBeforeCompile.
+  const sun = new SunLight("#fff1cd", 3.35);
   const bounce = new THREE.DirectionalLight("#abc8ec", 0.18);
-  sun.name = "Warm directional sunlight";
+  sun.name = "Two-cascade sunlight";
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
-  sun.shadow.camera.left = sun.shadow.camera.bottom = -29;
-  sun.shadow.camera.right = sun.shadow.camera.top = 29;
-  sun.shadow.camera.near = 1;
-  sun.shadow.camera.far = 190;
-  sun.shadow.normalBias = 0.035;
-  sun.shadow.bias = -0.00008;
-  sun.shadow.radius = 2;
-  scene.add(hemisphere, sun, sun.target, bounce, bounce.target);
+  sun.shadow.camera.near = 0.2;
+  sun.shadow.camera.far = 160;
+  sun.shadow.normalBias = 0.025;
+  sun.shadow.bias = -0.000025;
+  sun.shadow.radius = 1.5;
+  sun.position.copy(DEFAULT_SUN_DIRECTION);
+  scene.add(hemisphere, sun, bounce, bounce.target);
 
   const moon = new THREE.Mesh(
     new THREE.SphereGeometry(21.5, 48, 32),
@@ -499,9 +538,7 @@ export function createAtmosphere(scene, renderer = null, options = {}) {
   scene.add(moon, moonHalo);
 
   const sunDirection = DEFAULT_SUN_DIRECTION.clone();
-  const sunOffset = new THREE.Vector3();
   const bounceOffset = new THREE.Vector3(45, 22, -35);
-  const shadowAnchor = new THREE.Vector3();
   let currentKey = "meadow";
   let quality = "high";
   let environmentTarget = null;
@@ -538,7 +575,7 @@ export function createAtmosphere(scene, renderer = null, options = {}) {
     bounce.color.set(preset.bounceColor ?? (isNight ? "#f4c488" : "#abc8ec"));
     bounce.intensity =
       preset.bounceIntensity ??
-      (isNight ? 1.1 : currentKey === "forest" ? 0.12 : 0.18);
+      (isNight ? 0.85 : currentKey === "forest" ? 0.09 : 0.12);
 
     stars.visible = isNight;
     moon.visible = moonHalo.visible = isNight;
@@ -556,7 +593,7 @@ export function createAtmosphere(scene, renderer = null, options = {}) {
     if (renderer) renderer.shadowMap.needsUpdate = true;
   }
 
-  const ready = new RGBELoader()
+  const ready = new HDRLoader()
     .loadAsync(DAYLIGHT_URL)
     .then((texture) => {
       if (disposed) {
@@ -587,7 +624,9 @@ export function createAtmosphere(scene, renderer = null, options = {}) {
       if (renderer) {
         const generator = new THREE.PMREMGenerator(renderer);
         generator.compileEquirectangularShader();
-        environmentTarget = generator.fromEquirectangular(texture);
+        const illumination = createSkyIllumination(texture);
+        environmentTarget = generator.fromEquirectangular(illumination);
+        illumination.dispose();
         scene.environment = environmentTarget.texture;
         scene.environmentRotation.y = sky.rotation.y;
         generator.dispose();
@@ -608,10 +647,15 @@ export function createAtmosphere(scene, renderer = null, options = {}) {
   function setQuality(level) {
     quality = ["high", "balanced", "low"].includes(level) ? level : "balanced";
     const requestedResolution =
-      quality === "high" ? 2048 : quality === "balanced" ? 1536 : 1024;
+      quality === "high" ? 2048 : 1024;
     const resolution = options.softwareRenderer
       ? Math.min(requestedResolution, 768)
       : requestedResolution;
+    // mapSize is per cascade (the atlas is twice as wide). Shorter balanced
+    // coverage retains crisp leaf shadows without allocating another large map.
+    sun.shadow.camera.far = options.softwareRenderer
+      ? 100
+      : quality === "high" ? 160 : 110;
     if (sun.shadow.mapSize.x !== resolution) {
       sun.shadow.mapSize.set(resolution, resolution);
       if (sun.shadow.map) {
@@ -634,16 +678,11 @@ export function createAtmosphere(scene, renderer = null, options = {}) {
         0.065 + Math.sin(time * 0.2) * 0.009;
     }
 
-    // Quantization keeps the leaf shadows from crawling during small movements.
-    shadowAnchor.set(
-      Math.round(player.x * 8) / 8,
-      Math.max(3, player.y),
-      Math.round((player.z - 10) * 8) / 8,
-    );
-    sunOffset.copy(sunDirection).multiplyScalar(95);
-    if (isNight) sunOffset.set(50, 80, -55);
-    sun.position.copy(shadowAnchor).add(sunOffset);
-    sun.target.position.copy(shadowAnchor);
+    // SunLight.position is a direction, not a world-space location. Its native
+    // cascades fit and texel-snap themselves; adding the player's location here
+    // would rotate the sun as the rider flies.
+    sun.position.copy(sunDirection);
+    if (isNight) sun.position.set(50, 80, -55).normalize();
     bounceOffset.set(isNight ? -28 : 45, isNight ? 25 : 22, isNight ? 55 : -35);
     bounce.position.copy(player).add(bounceOffset);
     bounce.target.position.copy(player);
@@ -665,7 +704,6 @@ export function createAtmosphere(scene, renderer = null, options = {}) {
       shafts,
       hemisphere,
       sun,
-      sun.target,
       bounce,
       bounce.target,
       moon,
@@ -684,7 +722,7 @@ export function createAtmosphere(scene, renderer = null, options = {}) {
     for (const geometry of geometries) geometry.dispose();
     for (const material of materials) material.dispose();
     moon.material.map.dispose();
-    sun.shadow.map?.dispose();
+    sun.dispose();
     environmentTarget?.dispose();
     hdrTexture?.dispose();
     radialTexture.dispose();

@@ -1,0 +1,9 @@
+Basis Universal KTX2 transcoder
+
+Files: basis_transcoder.js and basis_transcoder.wasm
+Copied without modification from three 0.188.0 examples/jsm/libs/basis/.
+Upstream: https://github.com/BinomialLLC/basis_universal
+License: Apache-2.0 (see LICENSE in this directory).
+
+These files run locally in KTX2Loader workers. They decode the GPU-compressed
+textures embedded in the tree models; no CDN connection is needed at runtime.
