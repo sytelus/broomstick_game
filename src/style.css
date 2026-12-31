@@ -90,7 +90,7 @@ canvas#world {
   transition: opacity 1s;
 }
 .playing .shade {
-  opacity: 0.4;
+  opacity: 0;
 }
 header {
   position: fixed;
@@ -957,6 +957,13 @@ kbd {
 .hud-hidden #cinema-exit {
   opacity: 0;
   pointer-events: none;
+}
+.visual-review #welcome,
+.visual-review #intro-note,
+.visual-review #welcome-footer,
+.visual-review #loading,
+.visual-review .shade {
+  display: none;
 }
 @keyframes loading-breathe {
   0%,

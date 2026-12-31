@@ -5,7 +5,12 @@ import { createMeadow } from "./meadow.js";
 import { createChapter } from "./chapters.js";
 import { createAtmosphere } from "./atmosphere.js";
 import { createRendering, QUALITY_PRESETS } from "./rendering.js";
+import { cinematicPose, CAMERA_PROFILES } from "./flight-path.js";
 const $ = (id) => document.getElementById(id);
+const parameters = new URLSearchParams(location.search);
+// Review mode freezes a reproducible real render after all local assets load.
+// It never replaces the WebGL draw calls used by ordinary visual comparisons.
+const reviewMode = parameters.get("review") === "1";
 const chapters = [
   {
     name: "The meadow",
@@ -33,7 +38,7 @@ const chapters = [
     subtitle: "Salt in the air. Nothing but possibility.",
     tag: "The sea is calling",
     symbol: "≈",
-    alt: 8,
+    alt: 24,
   },
   {
     name: "An ocean of clouds",
@@ -47,7 +52,7 @@ const chapters = [
     subtitle: "A thousand lights to guide you home.",
     tag: "The city after dark",
     symbol: "☾",
-    alt: 18,
+    alt: 44,
   },
 ];
 let renderer;
@@ -69,6 +74,8 @@ const softwareRenderer =
   /swiftshader|llvmpipe|software/i.test(
     gl.getParameter(debugInfo.UNMASKED_RENDERER_WEBGL),
   );
+const compatibilityRendering =
+  softwareRenderer && parameters.get("render") !== "full";
 const resolutionCap = softwareRenderer ? 0.7 : innerWidth < 700 ? 1.25 : 1.5;
 renderer.setPixelRatio(Math.min(devicePixelRatio, resolutionCap));
 renderer.setSize(innerWidth, innerHeight);
@@ -82,7 +89,7 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.04;
 const scene = new THREE.Scene(),
   camera = new THREE.PerspectiveCamera(
-    53,
+    54,
     innerWidth / innerHeight,
     0.15,
     1600,
@@ -96,14 +103,21 @@ THREE.DefaultLoadingManager.onStart = () => {
 THREE.DefaultLoadingManager.onLoad = () => {
   texturesReady = true;
 };
-const atmosphere = createAtmosphere(scene, renderer, { softwareRenderer }),
+const atmosphere = createAtmosphere(scene, renderer, {
+    softwareRenderer: compatibilityRendering,
+  }),
   rider = createRider();
 scene.add(rider.group);
 Promise.resolve(atmosphere.ready).finally(() => {
   skyReady = true;
 });
-const rendering = createRendering(renderer, scene, camera, softwareRenderer);
-const requestedQuality = new URLSearchParams(location.search).get("quality");
+const rendering = createRendering(
+  renderer,
+  scene,
+  camera,
+  compatibilityRendering,
+);
+const requestedQuality = parameters.get("quality");
 let savedQuality;
 try {
   savedQuality = localStorage.getItem("broomstick-quality");
@@ -255,7 +269,7 @@ function setChapter(index) {
   rider.group.position.set(0, state.y, 85);
   camera.position.set(state.mode === "welcome" ? -7.2 : 0, state.y + 4.8, 99);
   camera.lookAt(state.mode === "welcome" ? 1 : 0, state.y + 1, 62);
-  renderer.toneMappingExposure = index === 5 ? 1.1 : 0.95;
+  renderer.toneMappingExposure = index === 5 ? 1.1 : 1.08;
 }
 function toast(message) {
   $("toast").textContent = message;
@@ -271,7 +285,8 @@ function setMode(mode) {
   $("hud").hidden = mode !== "play";
   $("cinema-caption").hidden = mode !== "cinematic";
   $("cinema-exit").hidden = mode !== "cinematic";
-  rings.visible = mode === "play";
+  rings.visible =
+    mode === "play" && !document.body.classList.contains("hud-hidden");
 }
 function closeDialog() {
   if (activeDialog) {
@@ -483,6 +498,8 @@ window.addEventListener("keydown", (e) => {
   }
   if (e.code === "KeyH" && state.mode !== "welcome") {
     document.body.classList.toggle("hud-hidden");
+    rings.visible =
+      state.mode === "play" && !document.body.classList.contains("hud-hidden");
     return;
   }
   if (e.code === "KeyM") {
@@ -549,7 +566,7 @@ const desiredCamera = new THREE.Vector3(),
 let frames = 0;
 let previousSpeed = 0;
 let captureFrozen = false;
-function update(dt) {
+function update(dt, snapCamera = false) {
   const moving =
     (state.mode === "play" || state.mode === "cinematic") &&
     !state.paused &&
@@ -580,16 +597,11 @@ function update(dt) {
           environment.groundHeight(state.x, 85 - state.travel) + 1.7,
         );
     } else {
-      const amount = state.chapter === 0 ? 1.4 : state.chapter === 2 ? 3 : 6;
-      const targetX = Math.sin(state.travel * 0.025) * amount;
-      state.vx = (targetX - state.x) * 2;
-      state.x = THREE.MathUtils.damp(state.x, targetX, 2, dt);
-      state.y = THREE.MathUtils.damp(
-        state.y,
-        chapters[state.chapter].alt + Math.sin(state.travel * 0.021) * 2.5,
-        1.5,
-        dt,
-      );
+      const target = cinematicPose(state.chapter, state.travel);
+      state.vx = (target.x - state.x) * 2;
+      state.vy = (target.y - state.y) * 1.5;
+      state.x = THREE.MathUtils.damp(state.x, target.x, 2, dt);
+      state.y = THREE.MathUtils.damp(state.y, target.y, 1.5, dt);
     }
     state.bank = THREE.MathUtils.damp(state.bank, -state.vx * 0.045, 4, dt);
     state.pitch = THREE.MathUtils.damp(
@@ -647,6 +659,7 @@ function update(dt) {
     acceleration: (state.speed - previousSpeed) / Math.max(dt, 0.016),
   });
   previousSpeed = state.speed;
+  const cameraProfile = CAMERA_PROFILES[state.chapter];
   if (state.mode === "welcome") {
     desiredCamera.set(
       -7.2 + Math.sin(t * 0.12) * 0.4,
@@ -659,21 +672,28 @@ function update(dt) {
       state.mode === "cinematic" ? Math.sin(state.travel * 0.015) * 3.5 : 0;
     desiredCamera.set(
       state.x * 0.9 + orbit,
-      state.y + 3.9,
-      z + (innerWidth < 700 ? 14 : 10.7),
+      state.y + cameraProfile.height,
+      z + cameraProfile.distance + (innerWidth < 700 ? 3.2 : 0),
     );
-    lookTarget.set(state.x + state.vx * 0.24, state.y + 1.0, z - 13);
+    lookTarget.set(
+      state.x + state.vx * 0.24,
+      state.y + cameraProfile.lookHeight,
+      z - cameraProfile.lookAhead,
+    );
   }
-  camera.position.lerp(desiredCamera, 1 - Math.exp(-dt * 3));
-  currentLook.lerp(lookTarget, 1 - Math.exp(-dt * 4));
+  if (snapCamera) {
+    camera.position.copy(desiredCamera);
+    currentLook.copy(lookTarget);
+  } else {
+    camera.position.lerp(desiredCamera, 1 - Math.exp(-dt * 3));
+    currentLook.lerp(lookTarget, 1 - Math.exp(-dt * 4));
+  }
   camera.lookAt(currentLook);
   camera.rotation.z = state.bank * 0.13;
-  camera.fov = THREE.MathUtils.damp(
-    camera.fov,
-    state.speed > 15 ? 62 : 53,
-    2,
-    dt,
-  );
+  const targetFov = cameraProfile.fov + (state.speed > 15 ? 8 : 0);
+  camera.fov = snapCamera
+    ? targetFov
+    : THREE.MathUtils.damp(camera.fov, targetFov, 2, dt);
   camera.updateProjectionMatrix();
   atmosphere.update(t, camera, rider.group.position);
   environment.update(t, dt);
@@ -711,8 +731,30 @@ function update(dt) {
       `${((state.chapter + state.travel / 270) / 6) * 100}%`;
   }
 }
-setChapter(0);
-setMode("welcome");
+if (reviewMode) {
+  const number = (name, fallback, minimum, maximum) => {
+    const value = parameters.has(name)
+      ? Number(parameters.get(name))
+      : fallback;
+    return Number.isFinite(value)
+      ? THREE.MathUtils.clamp(value, minimum, maximum)
+      : fallback;
+  };
+  setMode("play");
+  setChapter(Math.floor(number("chapter", 0, 0, chapters.length - 1)));
+  state.travel = number("travel", 0, 0, 269);
+  state.time = number("time", 1.5, 0, 1000);
+  state.x = number("x", 0, -48, 48);
+  state.y = number("altitude", chapters[state.chapter].alt, 1.7, 80);
+  state.speed = number("speed", 9.5, 0, 24);
+  previousSpeed = state.speed;
+  state.paused = true;
+  document.body.classList.add("hud-hidden", "visual-review");
+  rings.visible = particles.visible = false;
+} else {
+  setChapter(0);
+  setMode("welcome");
+}
 window.__flight = {
   // Deterministic still captures and pose comparisons without changing gameplay.
   freezeFrame() {
@@ -734,21 +776,27 @@ window.__flight = {
     drawCalls: renderer.info.render.calls,
     triangles: renderer.info.render.triangles,
     quality,
+    review: reviewMode,
+    softwareRenderer: Boolean(softwareRenderer),
+    compatibilityRendering: Boolean(compatibilityRendering),
+    charmsVisible: rings.visible,
+    camera: { position: camera.position.toArray(), fov: camera.fov },
   }),
   chapters: chapters.map((c) => c.name),
 };
 function animate() {
   requestAnimationFrame(animate);
   if (captureFrozen) return;
-  const dt = Math.min(clock.getDelta(), 0.1);
+  if (reviewMode && (!texturesReady || !skyReady)) return;
+  const dt = reviewMode ? 0 : Math.min(clock.getDelta(), 0.1);
   if (!state.paused) state.time += dt;
-  update(state.paused ? 0 : dt);
+  update(state.paused ? 0 : dt, reviewMode);
   if (frames % 4 === 0 && !state.paused) renderer.shadowMap.needsUpdate = true;
   renderer.info.reset();
   rendering.render(state.time);
   frames++;
   if (
-    frames >= 3 &&
+    frames >= (reviewMode ? 1 : 3) &&
     texturesReady &&
     skyReady &&
     document.documentElement.dataset.ready !== "true"
@@ -756,5 +804,6 @@ function animate() {
     $("loading").classList.add("done");
     document.documentElement.dataset.ready = "true";
   }
+  if (reviewMode) captureFrozen = true;
 }
 animate();

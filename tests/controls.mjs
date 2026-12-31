@@ -15,6 +15,14 @@ try {
     assert.equal((await state()).mode, 'play');
     assert(await page.locator('#chapter-name').isVisible());
   });
+  await test.check('unobstructed view hides interface and charms together', async () => {
+    await page.keyboard.press('h');
+    assert(await page.evaluate(() => document.body.classList.contains('hud-hidden')));
+    assert.equal((await state()).charmsVisible, false);
+    await page.keyboard.press('h');
+    assert(!(await page.evaluate(() => document.body.classList.contains('hud-hidden'))));
+    assert.equal((await state()).charmsVisible, true);
+  });
   await test.check('steer right and rise', async () => {
     const before = await state();
     await page.keyboard.down('d');

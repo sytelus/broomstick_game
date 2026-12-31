@@ -14,10 +14,10 @@ const CHAPTER_LIGHTING = [
     fog: "#bbd1dc",
     fogDensity: 0.0018,
     sun: "#fff1cd",
-    sunIntensity: 3.35,
-    hemisphereIntensity: 0.82,
-    environmentIntensity: 0.38,
-    backgroundIntensity: 0.9,
+    sunIntensity: 2.9,
+    hemisphereIntensity: 1.18,
+    environmentIntensity: 0.45,
+    backgroundIntensity: 1.15,
   },
   {
     skyTop: "#2c94d5",
@@ -75,7 +75,7 @@ const CHAPTER_LIGHTING = [
     fogDensity: 0.0027,
     sun: "#a7c5f2",
     sunIntensity: 1.05,
-    hemisphereIntensity: 0.38,
+    hemisphereIntensity: 0.7,
     environmentIntensity: 0.035,
     backgroundIntensity: 0.6,
   },
@@ -178,18 +178,27 @@ function createSky() {
       void main() {
         vec3 direction = normalize(vDirection);
         float height = max(direction.y, 0.0);
-        vec3 color = mix(horizonColor, topColor, pow(height, 0.42));
+        float skyBlend = night ? pow(height, 0.42) : smoothstep(0.0, 0.28, height);
+        vec3 gradient = mix(horizonColor, topColor, skyBlend);
+        vec3 color = gradient;
+        vec2 uv = vec2(
+          atan(direction.z, direction.x) / (2.0 * PI) + 0.5,
+          asin(clamp(direction.y, -1.0, 1.0)) / PI + 0.5
+        );
         if (hasEnvironment && !night) {
-          vec2 uv = vec2(
-            atan(direction.z, direction.x) / (2.0 * PI) + 0.5,
-            asin(clamp(direction.y, -1.0, 1.0)) / PI + 0.5
-          );
           color = texture2D(environment, uv).rgb * tint * intensity;
           float luminance = dot(color, vec3(0.2126, 0.7152, 0.0722));
           color = max(vec3(0.0), mix(vec3(luminance), color, 1.18));
+          // Grade only clear blue sky; retain the HDR's dimensional white clouds.
+          float clearSky = smoothstep(0.06, 0.32, (color.b - color.r) / max(color.b, 0.001));
+          color = mix(color, gradient * intensity, clearSky * 0.8);
           // Hide the photographed ground at the horizon; local terrain and sea
           // must determine the landscape in every chapter.
           color = mix(horizonColor * intensity, color, smoothstep(-0.015, 0.065, direction.y));
+        } else if (hasEnvironment && night) {
+          vec3 photograph = texture2D(environment, uv).rgb;
+          float cloud = smoothstep(0.35, 2.4, min(photograph.r, min(photograph.g, photograph.b)));
+          color += vec3(0.075, 0.065, 0.13) * cloud * smoothstep(0.02, 0.15, height);
         } else if (!night) {
           float sun = pow(max(dot(direction, sunDirection), 0.0), 350.0);
           color += vec3(1.0, 0.82, 0.53) * sun * 3.5;
@@ -388,11 +397,12 @@ export function createAtmosphere(scene, renderer = null, options = {}) {
   scene.add(hemisphere, sun, sun.target, bounce, bounce.target);
 
   const moon = new THREE.Mesh(
-    new THREE.SphereGeometry(11.5, 32, 24),
+    new THREE.SphereGeometry(21.5, 48, 32),
     new THREE.MeshBasicMaterial({
       map: createMoonTexture(),
       color: "#fff9e8",
       toneMapped: false,
+      fog: false,
     }),
   );
   moon.name = "Moon";
@@ -437,9 +447,10 @@ export function createAtmosphere(scene, renderer = null, options = {}) {
     hemisphere.color.set(
       isNight ? "#9eacd7" : currentChapter === 2 ? "#9dcfd9" : "#c9e3ff",
     );
-    hemisphere.groundColor.set(isNight ? "#232239" : "#36492b");
+    hemisphere.groundColor.set(isNight ? "#524431" : "#36492b");
     hemisphere.intensity = preset.hemisphereIntensity;
-    bounce.intensity = isNight ? 0.06 : currentChapter === 2 ? 0.12 : 0.18;
+    bounce.color.set(isNight ? "#f4c488" : "#abc8ec");
+    bounce.intensity = isNight ? 1.1 : currentChapter === 2 ? 0.12 : 0.18;
 
     stars.visible = isNight;
     moon.visible = moonHalo.visible = isNight;
@@ -534,12 +545,17 @@ export function createAtmosphere(scene, renderer = null, options = {}) {
     if (currentChapter === 5) sunOffset.set(50, 80, -55);
     sun.position.copy(shadowAnchor).add(sunOffset);
     sun.target.position.copy(shadowAnchor);
+    bounceOffset.set(
+      currentChapter === 5 ? -28 : 45,
+      currentChapter === 5 ? 25 : 22,
+      currentChapter === 5 ? 55 : -35,
+    );
     bounce.position.copy(player).add(bounceOffset);
     bounce.target.position.copy(player);
 
     moon.position.set(
-      camera.position.x + 100,
-      camera.position.y + 105,
+      camera.position.x + 120,
+      camera.position.y + 56,
       camera.position.z - 290,
     );
     moonHalo.position.copy(moon.position);
