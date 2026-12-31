@@ -18,7 +18,11 @@ The application is a client-side ES-module game. Vite handles development and bu
 | `src/trail-surface.js` | Modeled wheel ruts, blended soil/turf materials and irregular water pockets. |
 | `src/vegetation.js` | Reusable texture loading, seeded generation, vegetation geometry, spatial batching, and wind behavior. |
 | `src/rider.js` | Skinned glTF courier, blended flight clips, small additive responses, and procedural broom/cat props. |
-| `src/chapters.js` | Railway, coast, city/race variants, obstacles and stable-key factory. |
+| `src/chapters.js` | Railway and stable-key environment factory. |
+| `src/chapter-utils.js` | Shared instancing, geometry, seeded randomness and obstacle helpers. |
+| `src/coast.js`, `src/coast-surfaces.js`, `src/coast-vessels.js` | Fractured cliff/village layout, sea shading, detailed liner and cargo ships. |
+| `src/city.js` | City/race dispatch and preserved street-race environment. |
+| `src/harbor-city.js`, `src/city-facades.js`, `src/harbor-water.js` | Waterfront skyline, facade atlases, marina and bounded planar water reflections. |
 | `src/highlands.js`, `src/homecoming.js` | Flower hills, reusable rural vegetation, moonlit villages and the final cottage landing. |
 | `src/storm.js` | Wave-matched storm sea, rain, cloud ceiling, lightning and mild wind. |
 | `src/pasture.js` | Grazing cattle and simple animal motion in the opening meadow. |
@@ -71,7 +75,7 @@ Quality settings trade pixel density and expensive effects, rather than changing
 
 High and Balanced use a half-float linear compositor: N8AO beauty/depth with half-resolution spatial AO, bloom, restrained color finish, SMAA and a single OutputPass. Temporal AO accumulation is disabled for animated foliage; AO is bypassed in the storm and cloud volumes. Native SunLight renders two shadow cascades at 2048px per cascade in High and 1024px in Balanced. The main camera refreshes shadows once per changed frame, while reflection/AO auxiliary passes reuse them. Low uses direct rendering without shadows or postprocessing. Detected software renderers use direct rendering and cap shadow maps at 768px unless `render=full` explicitly requests the full pipeline. Direct rendering retains tone mapping and output color space. This compatibility path preserves geometry but changes effects and shadow fidelity. See [the research and tradeoffs](rendering-research.md).
 
-The city road adds one mirrored scene pass at 768px in native High or 512px in Balanced/software rendering. Its material softens and darkens the reflection into wet asphalt. Sky and moon are excluded from that pass; recursion and extra shadow-map rendering are disabled. Low keeps the non-reflective road.
+The race road adds one mirrored scene pass at 768px in native High or 512px in Balanced/software rendering. Its material softens and darkens the reflection into wet asphalt. Low keeps the non-reflective road. Harbor water has its own bounded reflection target (768/512/256px by quality) and breaks the reflected skyline into ripples. Sky and moon are excluded from reflection passes; recursion and extra shadow-map rendering are disabled. Each world releases its targets when evicted.
 
 Color textures use sRGB; normal and roughness maps use linear data. Vegetation cutouts need a valid alpha channel and carefully chosen alpha testing. Oversized transparent cards can be expensive even when the triangle count is small. Add or replace files in `public/assets/` and update `sources.json` at the same time.
 
@@ -92,6 +96,10 @@ The functional tests use Low quality and replace WebGL draw methods with no-ops 
 
 `npm run test:render` is an optional real-draw eviction/revisit smoke check. It owns port4176, renders coast/storm/meadow/city switches in Low quality, checks the two-world cache and browser errors, and closes its server/browser afterward. It starts from a frozen review frame and submits one real frame after each chapter finishes loading; it does not replace GPU draw methods. It creates no screenshots or video. It can be slow under software WebGL and is not part of routine CI.
 
+For a scoped scenery change, pass chapter names to limit the revisit sequence:
+`npm run test:render -- city race coast city` checks the new harbor, preserved
+race, and reconstruction of both worlds after eviction. The initial view is coast.
+
 For a visual change, use a real browser render separately:
 
 1. Open the meadow in High quality and compare foliage silhouettes, light direction, path composition, and rider scale with the reference.
@@ -103,6 +111,11 @@ For a visual change, use a real browser render separately:
 Capture only the images or short recordings needed to assess the change. Routine functional tests should remain small and should not generate video or large screenshot sets. A software renderer is useful for compatibility checks, but its speed is not representative of a hardware-accelerated browser.
 
 The opt-in `npm run capture` command performs real draws at fixed poses and records camera/rendering metadata. It constructs only the requested chapter. See [Reference matching](fidelity.md) for repeatable URLs, pose overrides, and comparison landmarks.
+
+`npm run capture:reference` uses six coast/city checkpoints shared with the
+camera module. `npm run compare:reference` lays the resulting renders beside
+timestamped frames from a local reference video. It never downloads media or
+extracts audio. See [the coast/city review](coast-city-review.md).
 
 ## Scope for future work
 

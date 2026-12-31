@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { CHAPTERS, TOTAL_CHARMS, charmRoute, routePose, journeyProgress, intersectsObstacle, intersectsSphere } from "../src/campaign.js";
 import { parseProgress, serializeProgress } from "../src/progress.js";
+import { sampleFlightCamera, CAMERA_REVIEW_SHOTS } from "../src/flight-path.js";
 
 assert.deepEqual(CHAPTERS.map(chapter => chapter.id), ["meadow", "railway", "forest", "highlands", "coast", "storm", "clouds", "city", "race", "homecoming"]);
 const ids = new Set();
@@ -21,6 +22,27 @@ for (const [index, chapter] of CHAPTERS.entries()) {
 assert.equal(ids.size, TOTAL_CHARMS);
 assert.equal(journeyProgress(9, CHAPTERS[9].length), 1);
 console.log("PASS all reference settings have bounded routes, unique charms and continuous progress");
+
+// Route joins must carry continuous velocity instead of stopping at every shot.
+for (const id of ["coast", "city"]) {
+  const index = CHAPTERS.findIndex(chapter => chapter.id === id), epsilon = .001;
+  for (const [distance] of CHAPTERS[index].route.slice(1, -1)) {
+    const before = routePose(index, distance - epsilon), at = routePose(index, distance), after = routePose(index, distance + epsilon);
+    for (const axis of ["x", "y"])
+      assert(Math.abs((at[axis] - before[axis]) / epsilon - (after[axis] - at[axis]) / epsilon) < .001);
+  }
+}
+const coastIndex = CHAPTERS.findIndex(chapter => chapter.id === "coast");
+assert(Math.abs(routePose(coastIndex, 100.01).y - routePose(coastIndex, 99.99).y) > .002);
+for (const shot of CAMERA_REVIEW_SHOTS) {
+  const index = CHAPTERS.findIndex(chapter => chapter.id === shot.chapter);
+  const camera = sampleFlightCamera(index, shot.travel, { mode: "cinematic" });
+  assert([...camera.offset, ...camera.lookOffset, camera.fov, camera.roll, camera.riderBank, camera.riderYaw, camera.riderPitch].every(Number.isFinite));
+  assert(camera.offset[2] >= 9 && camera.fov >= 50 && camera.fov <= 70);
+  assert.equal(sampleFlightCamera(index, shot.travel, { mode: "cinematic", reducedMotion: true, bank: .8 }).roll, 0);
+}
+assert.equal(sampleFlightCamera(0, 50), null);
+console.log("PASS coast/city camera shots remain finite, reduce motion and carry route velocity across joins");
 
 const state = { chapter: 5, travel: 123, x: -3, y: 12, elapsed: 60, bumps: 2, collected: new Set([0, 7]), completed: new Set(["meadow"]) };
 const restored = parseProgress(serializeProgress(state));

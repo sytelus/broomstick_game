@@ -1,0 +1,92 @@
+{
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "shot": {
+    "id": "coast-cliff-reveal",
+    "chapter": "coast",
+    "travel": 20,
+    "referenceTime": 58,
+    "camera": "cinematic",
+    "time": 12,
+    "speed": 9.5
+  },
+  "state": {
+    "mode": "play",
+    "chapter": 4,
+    "chapterId": "coast",
+    "chapterLength": 360,
+    "chapterCount": 10,
+    "completed": [],
+    "elapsed": 0,
+    "bumps": 0,
+    "cachedWorlds": 1,
+    "travel": 20,
+    "time": 12,
+    "x": -41.5,
+    "y": 74,
+    "speed": 9.5,
+    "paused": true,
+    "collected": 0,
+    "drawCalls": 248,
+    "triangles": 821016,
+    "quality": "high",
+    "review": true,
+    "softwareRenderer": true,
+    "compatibilityRendering": false,
+    "assetsReady": true,
+    "assetErrors": [],
+    "renderingFeatures": {
+      "backend": "WebGL2",
+      "threeRevision": "188",
+      "cascadedShadows": true,
+      "shadowCascades": 2,
+      "shadowResolution": 2048,
+      "shadowDistance": 160,
+      "ambientOcclusion": "N8AO 2.1.2",
+      "aoSamples": 32,
+      "aoResolution": "half",
+      "temporalAccumulation": false,
+      "antialiasing": "SMAA",
+      "bloom": true
+    },
+    "character": {
+      "source": "/models/rider/courier.glb",
+      "bones": 29,
+      "clips": [
+        "Boost",
+        "Cruise",
+        "Hover"
+      ],
+      "weights": {
+        "Hover": 0,
+        "Cruise": 1,
+        "Boost": 0
+      },
+      "ambientFill": 0
+    },
+    "charmsVisible": false,
+    "pixelRatio": 1,
+    "camera": {
+      "mode": "cinematic",
+      "position": [
+        -45.12,
+        77.44,
+        74.97
+      ],
+      "target": [
+        -37.75,
+        69.14,
+        44
+      ],
+      "fov": 58.4,
+      "quaternion": [
+        -0.1397364813153803,
+        -0.09895200280719224,
+        0.1081131832327125,
+        0.9792822660200334
+      ]
+    }
+  }
+}

@@ -18,13 +18,19 @@ Available chapter names are `meadow`, `railway`, `forest`, `highlands`, `coast`,
 
 Set `CAPTURE_TRAVEL`, `CAPTURE_ALTITUDE`, `CAPTURE_X`, `CAPTURE_TIME`, or `CAPTURE_SPEED` to review a specific pose. For example, `CAPTURE_TRAVEL=240 CAPTURE_ALTITUDE=10 npm run capture -- race` checks the street-level racing section.
 
+`CAPTURE_CAMERA=cinematic` selects authored coast/city framing. With no explicit
+position overrides, review poses follow the chapter route at the requested travel.
+`npm run capture:reference` captures six named coast/city targets. See
+[the side-by-side comparison workflow](coast-city-review.md) for timestamped
+local reference frames, the HTML viewer and recorded remaining differences.
+
 An equivalent browser URL is:
 
 ```
 http://localhost:3000/?review=1&chapter=meadow&travel=0&time=1.5&quality=high
 ```
 
-The review view waits for assets, renders one fixed frame, and hides interface/charm overlays. Optional `x`, `altitude`, and `speed` parameters can specify another pose. Remove `review=1` to return to the interactive game. In normal flight, **H** toggles the interface and charms for an unobstructed view.
+The review view waits for assets, renders one fixed frame, and hides interface/charm overlays. Optional `x`, `altitude`, and `speed` parameters can specify another pose; `camera=cinematic` enables composed framing and rider orientation. Remove `review=1` to return to the interactive game. In normal flight, **H** toggles the interface and charms for an unobstructed view.
 
 ## Scene landmarks
 

@@ -1,0 +1,92 @@
+{
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "shot": {
+    "id": "city-marina-reveal",
+    "chapter": "city",
+    "travel": 150,
+    "referenceTime": 127,
+    "camera": "cinematic",
+    "time": 12,
+    "speed": 9.5
+  },
+  "state": {
+    "mode": "play",
+    "chapter": 7,
+    "chapterId": "city",
+    "chapterLength": 320,
+    "chapterCount": 10,
+    "completed": [],
+    "elapsed": 0,
+    "bumps": 0,
+    "cachedWorlds": 1,
+    "travel": 150,
+    "time": 12,
+    "x": 30.337081856333786,
+    "y": 46.86831275720165,
+    "speed": 9.5,
+    "paused": true,
+    "collected": 0,
+    "drawCalls": 293,
+    "triangles": 3283557,
+    "quality": "high",
+    "review": true,
+    "softwareRenderer": true,
+    "compatibilityRendering": false,
+    "assetsReady": true,
+    "assetErrors": [],
+    "renderingFeatures": {
+      "backend": "WebGL2",
+      "threeRevision": "188",
+      "cascadedShadows": true,
+      "shadowCascades": 2,
+      "shadowResolution": 2048,
+      "shadowDistance": 160,
+      "ambientOcclusion": "N8AO 2.1.2",
+      "aoSamples": 32,
+      "aoResolution": "half",
+      "temporalAccumulation": false,
+      "antialiasing": "SMAA",
+      "bloom": true
+    },
+    "character": {
+      "source": "/models/rider/courier.glb",
+      "bones": 29,
+      "clips": [
+        "Boost",
+        "Cruise",
+        "Hover"
+      ],
+      "weights": {
+        "Hover": 0,
+        "Cruise": 1,
+        "Boost": 0
+      },
+      "ambientFill": 0.12
+    },
+    "charmsVisible": false,
+    "pixelRatio": 1,
+    "camera": {
+      "mode": "cinematic",
+      "position": [
+        31.737081856333784,
+        49.07831275720165,
+        -55.019999999999996
+      ],
+      "target": [
+        32.357081856333785,
+        47.68831275720165,
+        -95
+      ],
+      "fov": 59,
+      "quaternion": [
+        -0.017506201875247585,
+        -0.0074468049157826195,
+        0.017361258683389943,
+        0.9996682773247223
+      ]
+    }
+  }
+}

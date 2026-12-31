@@ -4,6 +4,10 @@ The ten chapters cover every distinct environment observed in the full reference
 
 These are actual 1280 × 720 browser renders captured in High quality using the full rendering pipeline. Chromium used SwiftShader; the adjacent JSON files record the camera, chapter and rendering settings. These validate visual output, not hardware frame rate. Source assets, shaders and all generated scenery are local to the repository. This pass uses Three r188, native two-cascade sunlight, half-resolution N8AO, SMAA and the authored skinned courier in every chapter. The volume chapters bypass AO. The JSON records the active features and animation weights.
 
+Coast and city images are from the v6 reference iteration; unchanged chapters
+retain their v5 captures. The [six-shot review](coast-city-review.md) records the
+new comparison targets and reproduction commands.
+
 ## 1 · Meadow
 
 ![Meadow flight](images/v5/meadow.jpg)
@@ -30,9 +34,9 @@ The previously missing open flower hills are now a full 320m chapter: pink flowe
 
 ## 5 · Coast
 
-![Coastal flight](images/v5/coast.jpg)
+![Coastal cliff reveal](images/v6/coast-cliff-reveal.jpg)
 
-Cliffs, coastal village, sea stacks, large ships and rigged sailboats frame a 360m route. The ships and cliff forms remain procedural reconstructions.
+Fractured cliffs, stepped coastal village, detailed liners and cargo ships frame a 360m reveal/dive/water-pass route. The ships and cliff forms remain reconstructions. See [the timestamped comparison](coast-city-review.md).
 
 ## 6 · Storm
 
@@ -52,7 +56,7 @@ The flyby capture uses travel180m, altitude30m and time20s.
 
 ## 8 · Moonlit harbor
 
-![Moonlit harbor](images/v5/city.jpg)
+![Moonlit harbor](images/v6/city-marina-reveal.jpg)
 
 Skyline, marina, rooftops, balloons and airborne fireworks now have their own 320m overflight, with no prematurely visible portal.
 
@@ -74,6 +78,6 @@ The final approach is marked by lanterns and a visible landing circle. The retur
 
 ## Remaining visual work
 
-The game now has all visible settings and a playable beginning-to-end loop. The skinned character, flight clips and rural canopy are improved, but exact terrain/architecture, camera motion, foliage shapes and asset fidelity still differ from the video. The coast and city remain the largest authored-environment gaps. See [the rendering research](rendering-research.md) for the engine decision and [the editable rider](../public/models/rider/README.md) for the character pipeline. Hardware performance needs separate testing; software-rendered screenshots do not establish a frame-rate target.
+The game has all visible settings and a playable beginning-to-end loop. The coast/city pass improves their layout, surfaces, detail and composed camera motion. Exact terrain/architecture, foliage, character motion and asset fidelity still differ from the video; the city street/glass-tower montage remains incomplete. See [the comparison and remaining gaps](coast-city-review.md), [rendering research](rendering-research.md), and [editable rider](../public/models/rider/README.md). Software-rendered screenshots do not establish a hardware frame-rate target.
 
 Historical iterations remain in `images/v4/`, `images/v3/` and `images/*-v2.jpg`. V3 used a six-chapter index order; current review URLs should use stable names such as `chapter=storm`.

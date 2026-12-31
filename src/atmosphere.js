@@ -98,7 +98,13 @@ const ATMOSPHERE_PRESETS = {
     hemisphereIntensity: 0.75,
     environmentIntensity: 0.4,
   },
-  coast: CHAPTER_LIGHTING[3],
+  coast: {
+    ...CHAPTER_LIGHTING[3],
+    // The seaward cliff face points +X; expose its warm fractured planes while
+    // retaining cool gaps. Other chapters keep the photographic sun direction.
+    sunDirection: [.58, .72, .38], sunIntensity: 2.7,
+    hemisphereIntensity: .7, environmentIntensity: .42,
+  },
   storm: {
     skyTop: "#152733",
     skyHorizon: "#526a76",
@@ -117,7 +123,13 @@ const ATMOSPHERE_PRESETS = {
     bounceIntensity: 0.25,
   },
   clouds: CHAPTER_LIGHTING[4],
-  city: { ...CHAPTER_LIGHTING[5], night: true },
+  city: {
+    ...CHAPTER_LIGHTING[5], night: true,
+    skyTop: "#151d42", skyHorizon: "#393b61",
+    fog: "#3c4668", fogDensity: 0.0018,
+    hemisphereIntensity: 0.82, environmentIntensity: 0.07,
+    nightClouds: .62,
+  },
   race: {
     ...CHAPTER_LIGHTING[5],
     night: true,
@@ -219,6 +231,7 @@ function createSky() {
       tint: { value: new THREE.Color("#ffffff") },
       intensity: { value: 0.9 },
       night: { value: false },
+      nightClouds: { value: 0 },
       overcast: { value: false },
       time: { value: 0 },
       sunDirection: { value: DEFAULT_SUN_DIRECTION.clone() },
@@ -235,6 +248,7 @@ function createSky() {
       uniform sampler2D environment;
       uniform bool hasEnvironment;
       uniform bool night;
+      uniform float nightClouds;
       uniform bool overcast;
       uniform float time;
       uniform vec3 topColor;
@@ -278,6 +292,18 @@ function createSky() {
           vec3 photograph = texture2D(environment, uv).rgb;
           float cloud = smoothstep(0.35, 2.4, min(photograph.r, min(photograph.g, photograph.b)));
           color += vec3(0.075, 0.065, 0.13) * cloud * smoothstep(0.02, 0.15, height);
+          // Broad moonlit cloud envelopes broken into narrow cirrus streaks.
+          // The strength is chapter-local; the race retains its existing sky.
+          vec2 weather = direction.xz / max(.24, direction.y + .3);
+          weather = mat2(.86, -.5, .5, .86) * weather;
+          weather += vec2(time * .001, 0.0);
+          float envelope = cloudNoise(weather * vec2(1.5, 2.4));
+          float wisps = cloudNoise(weather * vec2(5.0, 18.0)) * .58
+                      + cloudNoise(weather * vec2(11.0, 36.0) + 4.2) * .28
+                      + cloudNoise(weather * vec2(23.0, 72.0)) * .14;
+          float cirrus = smoothstep(.41, .77, envelope * .6 + wisps * .4);
+          color += mix(vec3(.14, .105, .19), vec3(.29, .31, .42), height)
+            * (cirrus + cloud * .65) * nightClouds * smoothstep(.015, .18, height);
         } else if (!night) {
           float sun = pow(max(dot(direction, sunDirection), 0.0), 350.0);
           color += vec3(1.0, 0.82, 0.53) * sun * 3.5;
@@ -554,6 +580,7 @@ export function createAtmosphere(scene, renderer = null, options = {}) {
     uniforms.tint.value.set(preset.skyTint);
     uniforms.intensity.value = preset.backgroundIntensity;
     uniforms.night.value = isNight;
+    uniforms.nightClouds.value = preset.nightClouds ?? 0;
     uniforms.overcast.value = Boolean(preset.overcast);
 
     scene.fog = new THREE.FogExp2(preset.fog, preset.fogDensity);
@@ -578,6 +605,7 @@ export function createAtmosphere(scene, renderer = null, options = {}) {
       (isNight ? 0.85 : currentKey === "forest" ? 0.09 : 0.12);
 
     stars.visible = isNight;
+    stars.material.opacity = currentKey === "city" ? .23 : .85;
     moon.visible = moonHalo.visible = isNight;
     shafts.visible = currentKey === "forest" && quality !== "low";
     haze.visible =
@@ -682,14 +710,16 @@ export function createAtmosphere(scene, renderer = null, options = {}) {
     // cascades fit and texel-snap themselves; adding the player's location here
     // would rotate the sun as the rider flies.
     sun.position.copy(sunDirection);
+    if (ATMOSPHERE_PRESETS[currentKey].sunDirection)
+      sun.position.fromArray(ATMOSPHERE_PRESETS[currentKey].sunDirection).normalize();
     if (isNight) sun.position.set(50, 80, -55).normalize();
     bounceOffset.set(isNight ? -28 : 45, isNight ? 25 : 22, isNight ? 55 : -35);
     bounce.position.copy(player).add(bounceOffset);
     bounce.target.position.copy(player);
 
     moon.position.set(
-      camera.position.x + 120,
-      camera.position.y + 12,
+      camera.position.x + (currentKey === "city" ? 145 : 120),
+      camera.position.y + (currentKey === "city" ? 63 : 12),
       camera.position.z - 290,
     );
     moonHalo.position.copy(moon.position);

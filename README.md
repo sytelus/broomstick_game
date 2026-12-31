@@ -66,6 +66,8 @@ The checks cover campaign routes, save validation, swept collision, keyboard/tou
 - [Environment coverage and gameplay](docs/environments.md): every visible setting, reference timestamps, route rules, saving, and completion.
 - [Architecture and validation](docs/architecture.md): module responsibilities, extension points, and visual-review steps.
 - [Rendered screenshots](docs/visual-review.md): checked-in chapter views, capture conditions, and remaining visual gaps.
+- [Coast and city comparison](docs/coast-city-review.md): timestamped targets, final captures and the local side-by-side viewer.
+- [Camera reference](docs/camera-reference.md): dive/harbor shots, continuous routes and reduced-motion behavior.
 - [Rendering research](docs/rendering-research.md): current engine comparison, implemented techniques, and deferred tradeoffs.
 - [Reference provenance](docs/reference-provenance.md): what is verified about the clip and current character tooling.
 - [Reference matching](docs/fidelity.md): comparison landmarks and the opt-in real-render capture tool.
@@ -77,4 +79,4 @@ The checks cover campaign routes, save validation, swept collision, keyboard/tou
 
 The original source code, models, textures, and animation clips were not available. All settings visible in the supplied video are represented, but architecture, terrain, the character, and motion remain reconstructions. Authored CC0 tree models replace the rural canopy approximations, but they are not the original trees. The route advances forward through chapters joined by fades. Collision uses coarse bounds rather than exact mesh surfaces, and the original soundtrack is not included; ambient wind and pickup effects are synthesized locally.
 
-The next substantial fidelity gain would come from matching the original camera motion and scene-specific assets, especially the coast and city. The new authored rider and rural trees improve the pipeline but still need reference-based art direction. Increasing mesh counts alone will not reproduce the reference's composition, materials, or motion. Hardware frame-rate validation remains separate from the software-rendered visual checks.
+Coast and harbor now have dedicated scene modules, more detailed architecture and vessels, water shading, and reference-directed camera paths. The next substantial fidelity work is matching the remaining authored shapes, close city street/glass-tower shots and character motion. Increasing mesh counts alone will not reproduce the reference. Hardware frame-rate validation remains separate from software-rendered visual checks.

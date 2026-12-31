@@ -13,6 +13,7 @@ The per-file record is [public/assets/sources.json](../public/assets/sources.jso
 | `roof-*.jpg` | Poly Haven `clay_roof_tiles` | CC0-1.0 texture pair retained for future roof refinement. |
 | `bark-*.jpg` | Poly Haven `bark_willow` | CC0-1.0 color, OpenGL normal, and roughness maps. |
 | `daylight.hdr` | Poly Haven `kloofendal_48d_partly_cloudy` | CC0-1.0 daylight environment. |
+| `coast-rock-*.jpg` | Poly Haven `marble_cliff_01`, Amal Kumar | CC0-1.0 cliff scan: 2K color/OpenGL normal, 1K roughness, 6.28 MB combined. [Material provenance](../public/assets/coast-rock-README.md). |
 | `leafy-branch.png` | Generated specifically for this project | Local canopy cutout; provenance is recorded separately from the CC0 assets. |
 | `meadow-grass.png` | Earlier generated prototype | Preserved with its provenance; the meadow/forest now use real grass-blade geometry. |
 | `public/fonts/*` | Google Fonts: DM Sans and Italiana | SIL Open Font License; notices are included alongside the fonts. |
@@ -21,6 +22,7 @@ The per-file record is [public/assets/sources.json](../public/assets/sources.jso
 | `src/vendor/n8ao/*` | N8AO 2.1.2 | CC0-1.0 standalone ambient-occlusion pass. Upstream archive/hash and the small adapter-removal patch are documented alongside the source. |
 | `public/models/rider/*`, `tools/build-rider.py` | Authored locally for this project | Editable Blender source, exported skinned GLB, three flight clips, build script and [separate hash manifest](../public/models/rider/manifest.json). No Blender dependency at runtime. |
 | Other environment geometry, broom and cat | Project source modules | Procedural meshes generated in the browser, including the highlands, homecoming, cattle and airliner. |
+| `src/coast*.js`, `src/harbor-city.js`, `src/city-facades.js`, `src/harbor-water.js` | Authored locally for this project | Cliff/vessel/harbor geometry, seeded facade atlases, sea normals and ship labels; reuse existing local CC0 surface textures. No external model or texture service is required. |
 | Canvas weave, cattle patches, water normals, cloud density/noise | Project source modules | Small procedural textures generated locally; no external generator is contacted while playing. |
 
 Poly Haven's license information is at https://polyhaven.com/license. The original clip's footage, soundtrack, source code, and models are not distributed here. The application code currently has no separate repository-wide license declaration; the asset notices above are not a license for the entire project.

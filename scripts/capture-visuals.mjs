@@ -4,15 +4,28 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "@playwright/test";
 import { createServer } from "vite";
 import { CHAPTERS } from "../src/campaign.js";
+import { REFERENCE_SHOTS } from "./reference-shots.mjs";
 
 // Small, opt-in real-render captures. No frame recording or GPU stubs.
 const root = fileURLToPath(new URL("../", import.meta.url));
-const names = CHAPTERS.map(chapter => chapter.id);
-const selected = process.argv.slice(2);
-const chapters = selected.length
-  ? selected.map((name) => names.indexOf(name))
-  : [0, 2];
-if (chapters.some((index) => index < 0)) {
+const names = CHAPTERS.map((chapter) => chapter.id);
+const args = process.argv.slice(2);
+const shotMode = args[0] === "--shots";
+const selected = shotMode ? args.slice(1) : args;
+const captures = shotMode
+  ? REFERENCE_SHOTS.filter(
+      (shot) => !selected.length || selected.includes(shot.id),
+    )
+  : (selected.length ? selected : ["meadow", "forest"]).map((chapter) => ({
+      id: chapter,
+      chapter,
+    }));
+if (
+  !captures.length ||
+  captures.some((shot) => !names.includes(shot.chapter)) ||
+  (shotMode &&
+    selected.some((id) => !REFERENCE_SHOTS.some((shot) => shot.id === id)))
+) {
   throw new Error(`Use chapter names: ${names.join(", ")}`);
 }
 const output = path.resolve(
@@ -37,7 +50,7 @@ try {
       : {}),
     args: ["--enable-unsafe-swiftshader"],
   });
-  for (const chapter of chapters) {
+  for (const shot of captures) {
     const page = await browser.newPage({
       viewport: { width: 1280, height: 720 },
       deviceScaleFactor: 1,
@@ -50,12 +63,15 @@ try {
     const url = new URL("http://127.0.0.1:4175/");
     for (const [key, value] of Object.entries({
       review: "1",
-      chapter: String(chapter),
+      chapter: shot.chapter,
       quality: "high",
       travel: "0",
       time: "1.5",
     }))
       url.searchParams.set(key, value);
+    for (const key of ["travel", "time", "x", "altitude", "speed", "camera"]) {
+      if (shot[key] !== undefined) url.searchParams.set(key, String(shot[key]));
+    }
     for (const key of ["travel", "time", "x", "altitude", "speed"]) {
       const value = process.env[`CAPTURE_${key.toUpperCase()}`];
       if (value !== undefined) {
@@ -66,27 +82,37 @@ try {
     }
     if (process.env.CAPTURE_RENDER === "full")
       url.searchParams.set("render", "full");
+    if (process.env.CAPTURE_CAMERA === "cinematic")
+      url.searchParams.set("camera", "cinematic");
     await page.goto(url.href, { waitUntil: "domcontentloaded" });
     await page.waitForFunction(
       () => document.documentElement.dataset.ready === "true",
     );
     const state = await page.evaluate(() => window.__flight.getState());
+    if (!state.assetsReady || state.assetErrors.length)
+      throw new Error(
+        `Assets not ready for ${shot.id}: ${state.assetErrors.join(", ")}`,
+      );
     await page.screenshot({
-      path: path.join(output, `${names[chapter]}.jpg`),
+      path: path.join(output, `${shot.id}.jpg`),
       type: "jpeg",
       quality: 93,
       timeout: 180_000,
     });
     await fs.writeFile(
-      path.join(output, `${names[chapter]}.json`),
+      path.join(output, `${shot.id}.json`),
       JSON.stringify(
-        { viewport: { width: 1280, height: 720 }, state },
+        {
+          viewport: { width: 1280, height: 720 },
+          ...(shotMode ? { shot } : {}),
+          state,
+        },
         null,
         2,
       ),
     );
     console.log(
-      `Captured ${names[chapter]}: ${state.drawCalls} draws, ${state.triangles} triangles, ${state.compatibilityRendering ? "compatibility" : "full"} renderer`,
+      `Captured ${shot.id}: ${state.drawCalls} draws, ${state.triangles} triangles, ${state.compatibilityRendering ? "compatibility" : "full"} renderer`,
     );
     await page.close();
   }

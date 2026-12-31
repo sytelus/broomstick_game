@@ -5,7 +5,7 @@ import { createMeadow } from "./meadow.js";
 import { createChapter } from "./chapters.js";
 import { createAtmosphere } from "./atmosphere.js";
 import { createRendering, QUALITY_PRESETS } from "./rendering.js";
-import { cinematicPose, CAMERA_PROFILES } from "./flight-path.js";
+import { cinematicPose, CAMERA_PROFILES, sampleFlightCamera } from "./flight-path.js";
 import {
   CHAPTERS as chapters, TOTAL_CHARMS, START_Z, charmRoute,
   journeyProgress, intersectsObstacle, intersectsSphere,
@@ -21,6 +21,10 @@ const parameters = new URLSearchParams(location.search);
 // Review mode freezes a reproducible real render after all local assets load.
 // It never replaces the WebGL draw calls used by ordinary visual comparisons.
 const reviewMode = parameters.get("review") === "1";
+const reviewCamera = reviewMode && parameters.get("camera") === "cinematic";
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+// Blend into autopilot when engaged away from the authored path.
+const cinematicEntry = { x: 0, y: 0 };
 // Illustrated characters retain their painted colors in deep canopy/night shots.
 // This affects only the courier's material floor, never the environment lighting.
 const RIDER_AMBIENT_FILL = { forest: .12, storm: .12, city: .12, race: .12, homecoming: .12 };
@@ -76,6 +80,11 @@ THREE.DefaultLoadingManager.onStart = () => {
 };
 THREE.DefaultLoadingManager.onLoad = () => {
   texturesReady = true;
+};
+THREE.DefaultLoadingManager.onError = (url) => {
+  const asset = new URL(url, location.href);
+  const label = /^https?:$/.test(asset.protocol) ? asset.pathname : "Embedded asset";
+  reportAssetError(label, new Error("Asset loading failed"));
 };
 const atmosphere = createAtmosphere(scene, renderer, {
     softwareRenderer: compatibilityRendering,
@@ -246,10 +255,12 @@ function setChapter(index) {
   const chapter = chapters[index];
   state.chapter = index;
   state.travel = 0;
-  state.x = 0;
-  state.y = chapters[index].alt;
+  const entry = cinematicPose(index, 0);
+  state.x = entry.x;
+  state.y = entry.y;
   state.vx = state.vy = 0;
   state.bank = state.pitch = 0;
+  cinematicEntry.x = cinematicEntry.y = 0;
   state.speed = 0;
   renderer.shadowMap.needsUpdate = true;
   if (environment) scene.remove(environment.group);
@@ -295,9 +306,10 @@ function setChapter(index) {
   $("chapter-subtitle").textContent = chapters[index].subtitle;
   $("chapter-kicker").textContent =
     `CHAPTER ${String(index + 1).padStart(2, "0")} / ${chapters.length}`;
-  rider.group.position.set(0, state.y, 85);
-  camera.position.set(state.mode === "welcome" ? -7.2 : 0, state.y + 4.8, 99);
-  camera.lookAt(state.mode === "welcome" ? 1 : 0, state.y + 1, 62);
+  rider.group.position.set(state.x, state.y, START_Z);
+  cameraAnchor.set(state.x, state.y, START_Z);
+  camera.position.set(state.mode === "welcome" ? -7.2 : state.x, state.y + 4.8, 99);
+  camera.lookAt(state.mode === "welcome" ? 1 : state.x, state.y + 1, 62);
   renderer.toneMappingExposure = ["city", "race", "homecoming"].includes(chapter.id) ? 1.1 : chapter.id === "storm" ? .95 : 1.08;
   collisionCooldown = 2;
   updateObjective();
@@ -316,6 +328,11 @@ function toast(message) {
   toastTimer = setTimeout(() => $("toast").classList.remove("show"), 2700);
 }
 function setMode(mode) {
+  if (mode === "cinematic" && state.mode !== "cinematic") {
+    const target = cinematicPose(state.chapter, state.travel);
+    cinematicEntry.x = state.x - target.x;
+    cinematicEntry.y = state.y - target.y;
+  }
   state.mode = mode;
   document.body.classList.toggle("playing", mode !== "welcome");
   document.body.classList.toggle("cinematic", mode === "cinematic");
@@ -694,7 +711,9 @@ window.addEventListener("resize", () => {
 });
 const desiredCamera = new THREE.Vector3(),
   lookTarget = new THREE.Vector3(),
-  currentLook = new THREE.Vector3(0, 3.7, 62);
+  currentLook = new THREE.Vector3(0, 3.7, 62),
+  cameraAnchor = new THREE.Vector3(),
+  cameraTranslation = new THREE.Vector3();
 document.querySelectorAll("[data-total-charms]").forEach(el => el.textContent = TOTAL_CHARMS);
 $("chapter-count").textContent = `01 — ${chapters.length}`;
 updateContinue();
@@ -741,10 +760,22 @@ function update(dt, snapCamera = false) {
         );
     } else {
       const target = cinematicPose(state.chapter, state.travel);
-      state.vx = (target.x - state.x) * 2;
-      state.vy = (target.y - state.y) * 1.5;
-      state.x = THREE.MathUtils.damp(state.x, target.x, 2, dt);
-      state.y = THREE.MathUtils.damp(state.y, target.y, 1.5, dt);
+      if (chapter.id === "coast" || chapter.id === "city") {
+        // A second position damper would lag the cliff dive by several metres.
+        // The continuous curve already supplies smooth motion after entry.
+        cinematicEntry.x *= Math.exp(-dt * 2);
+        cinematicEntry.y *= Math.exp(-dt * 2);
+        const x = target.x + cinematicEntry.x, y = target.y + cinematicEntry.y;
+        state.vx = (x - state.x) / Math.max(dt, .001);
+        state.vy = (y - state.y) / Math.max(dt, .001);
+        state.x = x;
+        state.y = y;
+      } else {
+        state.vx = (target.x - state.x) * 2;
+        state.vy = (target.y - state.y) * 1.5;
+        state.x = THREE.MathUtils.damp(state.x, target.x, 2, dt);
+        state.y = THREE.MathUtils.damp(state.y, target.y, 1.5, dt);
+      }
     }
     state.bank = THREE.MathUtils.damp(state.bank, -state.vx * 0.045, 4, dt);
     state.pitch = THREE.MathUtils.damp(
@@ -790,13 +821,20 @@ function update(dt, snapCamera = false) {
   }
   collisionCooldown = Math.max(0, collisionCooldown - dt);
   const z = 85 - state.travel;
+  const cinematicCamera = state.mode === "cinematic" || reviewCamera;
+  const framing = state.mode === "welcome" ? null : sampleFlightCamera(
+    state.chapter, state.travel,
+    { mode: cinematicCamera ? "cinematic" : "play", bank: state.bank, vx: state.vx, vy: state.vy, reducedMotion: reducedMotion.matches },
+  );
+  const riderBank = cinematicCamera && framing ? framing.riderBank : state.bank;
+  const riderPitch = cinematicCamera && framing ? framing.riderPitch : state.pitch;
   rider.group.position.set(state.x, state.y + Math.sin(t * 2) * 0.08, z);
-  rider.group.rotation.z = state.bank;
-  rider.group.rotation.x = state.pitch;
-  rider.group.rotation.y = -state.vx * 0.018;
+  rider.group.rotation.z = riderBank;
+  rider.group.rotation.x = riderPitch;
+  rider.group.rotation.y = cinematicCamera && framing ? framing.riderYaw : -state.vx * 0.018;
   rider.update(t, {
-    bank: state.bank,
-    pitch: state.pitch,
+    bank: riderBank,
+    pitch: riderPitch,
     speed: state.speed,
     lift: state.vy,
     acceleration: (state.speed - previousSpeed) / Math.max(dt, 0.016),
@@ -811,6 +849,9 @@ function update(dt, snapCamera = false) {
       z + 14,
     );
     lookTarget.set(1, state.y + 1.1, z - 20);
+  } else if (framing) {
+    desiredCamera.set(state.x + framing.offset[0], state.y + framing.offset[1], z + framing.offset[2] + (innerWidth < 700 ? 3.2 : 0));
+    lookTarget.set(state.x + framing.lookOffset[0], state.y + framing.lookOffset[1], z + framing.lookOffset[2]);
   } else {
     const orbit =
       state.mode === "cinematic" ? Math.sin(state.travel * 0.015) * 3.5 : 0;
@@ -825,6 +866,14 @@ function update(dt, snapCamera = false) {
       z - cameraProfile.lookAhead,
     );
   }
+  if (framing && cinematicCamera && !snapCamera) {
+    // Dampen the framing relative to the moving rider. World-space damping
+    // alone adds speed-dependent follow distance and changes rider screen size.
+    cameraTranslation.set(state.x, state.y, z).sub(cameraAnchor);
+    camera.position.add(cameraTranslation);
+    currentLook.add(cameraTranslation);
+  }
+  cameraAnchor.set(state.x, state.y, z);
   if (snapCamera) {
     camera.position.copy(desiredCamera);
     currentLook.copy(lookTarget);
@@ -833,8 +882,10 @@ function update(dt, snapCamera = false) {
     currentLook.lerp(lookTarget, 1 - Math.exp(-dt * 4));
   }
   camera.lookAt(currentLook);
-  camera.rotation.z = state.bank * 0.13;
-  const targetFov = cameraProfile.fov + (state.speed > 15 ? 8 : 0);
+  // Roll around the actual view axis. Assigning Euler z after lookAt also
+  // changes a banked/tilted camera's heading during the cliff dive.
+  camera.rotateZ(framing?.roll ?? state.bank * 0.13);
+  const targetFov = (framing?.fov ?? cameraProfile.fov) + (state.speed > 15 ? 8 : 0);
   camera.fov = snapCamera
     ? targetFov
     : THREE.MathUtils.damp(camera.fov, targetFov, 2, dt);
@@ -890,8 +941,10 @@ if (reviewMode) {
   setChapter(requestedChapter >= 0 ? requestedChapter : Math.floor(number("chapter", 0, 0, chapters.length - 1)));
   state.travel = number("travel", 0, 0, chapters[state.chapter].length);
   state.time = number("time", 1.5, 0, 1000);
-  state.x = number("x", 0, -48, 48);
-  state.y = number("altitude", chapters[state.chapter].alt, 1.7, 80);
+  const reviewPose = cinematicPose(state.chapter, state.travel);
+  const reviewWidth = chapters[state.chapter].width || 48;
+  state.x = number("x", reviewPose.x, -reviewWidth, reviewWidth);
+  state.y = number("altitude", reviewPose.y, 1.7, 80);
   state.speed = number("speed", 9.5, 0, 24);
   previousSpeed = state.speed;
   state.paused = true;
@@ -944,9 +997,11 @@ window.__flight = {
     charmsVisible: rings.visible,
     pixelRatio: renderer.getPixelRatio(),
     camera: {
+      mode: state.mode === "cinematic" || reviewCamera ? "cinematic" : "play",
       position: camera.position.toArray(),
       target: currentLook.toArray(),
       fov: camera.fov,
+      quaternion: camera.quaternion.toArray(),
     },
   }),
   chapters: chapters.map((c) => c.name),

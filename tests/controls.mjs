@@ -1,4 +1,5 @@
 import { assert, createHarness, flightState } from './helpers.mjs';
+import { CHAPTERS, routePose } from '../src/campaign.js';
 
 const test = await createHarness('flight-test-results');
 try {
@@ -101,6 +102,23 @@ try {
       assert(!current.paused);
       assert.equal(current.mode, 'play');
       assert(current.cachedWorlds <= 2, 'Scenery cache must stay bounded');
+      if (['coast', 'city'].includes(CHAPTERS[chapter].id)) {
+        const entry = routePose(chapter, 0);
+        assert(Math.hypot(current.x - entry.x, current.y - entry.y) < .05,
+          'Coast/city must spawn at the safe route entry, not at X zero');
+        await page.waitForFunction(() => window.__flight.getState().assetsReady);
+        await page.keyboard.press('c');
+        const entered = await state();
+        await page.waitForFunction(({ time, travel }) => {
+          const next = window.__flight.getState();
+          return next.time > time + 2.5 && next.travel > travel + .8;
+        }, entered);
+        const flying = await state(), expected = routePose(chapter, flying.travel);
+        assert.equal(flying.mode, 'cinematic');
+        assert(Math.hypot(flying.x - expected.x, flying.y - expected.y) < .08,
+          'After the entry blend settles, cinematic flight must follow the curve without position lag');
+        await page.locator('#take-controls').click();
+      }
     });
   }
   await test.check('pause keyboard and escape', async () => {

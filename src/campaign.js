@@ -51,10 +51,10 @@ export const CHAPTERS = [
     subtitle: "Salt in the air. Nothing but possibility.",
     tag: "Cliffs, liners & open water",
     symbol: "≈",
-    alt: 24,
+    alt: 78,
     length: 360,
     objective: "Dive past the cliffs and weave through the shipping lane.",
-    route: [[0,0,24],[90,-5,8],[180,3,5],[280,-2,30],[360,0,20]]
+    route: [[0,-38,78],[20,-41.5,74],[50,-45,49],[100,-42,18],[145,-26,5.2],[205,-5,5.8],[270,10,32],[360,0,30]]
   },
   {
     id: "storm",
@@ -84,10 +84,10 @@ export const CHAPTERS = [
     subtitle: "A thousand lights along the water.",
     tag: "Skyline, marina & fireworks",
     symbol: "☾",
-    alt: 44,
+    alt: 58,
     length: 320,
     objective: "Cross the rooftops and descend toward the waterfront circuit.",
-    route: [[0,0,44],[90,-3,50],[190,2,34],[320,0,18]]
+    route: [[0,30,58],[85,12,42],[175,36,48],[250,40,35],[320,26,30]]
   },
   {
     id: "race",
@@ -118,10 +118,44 @@ export const TOTAL_CHARMS = CHAPTERS.length * CHARMS_PER_CHAPTER;
 export const TOTAL_DISTANCE = CHAPTERS.reduce((sum, chapter) => sum + chapter.length, 0);
 export const START_Z = 85;
 
+// Shape-preserving cubic Hermite interpolation. Tangents are shared at each
+// waypoint, so a shot does not brake to a halt at every keyframe. The weighted
+// harmonic mean keeps extrema bounded: low water passes cannot dip underwater
+// and a turn cannot overshoot the authored safe flight corridor.
+// Rows are [distance, ...channels], which also lets the camera share this curve.
+export function sampleFlightKeyframes(points, travel) {
+  const distance = Math.max(points[0][0], Math.min(points.at(-1)[0], travel));
+  const end = points.findIndex(point => point[0] >= distance);
+  if (end <= 0) return points[0].slice(1);
+  const a = points[end - 1], b = points[end];
+  const span = b[0] - a[0], t = (distance - a[0]) / span;
+  const t2 = t * t, t3 = t2 * t;
+  const tangent = (index, channel) => {
+    if (index === 0) return (points[1][channel] - points[0][channel]) / (points[1][0] - points[0][0]);
+    if (index === points.length - 1) return (points[index][channel] - points[index - 1][channel]) / (points[index][0] - points[index - 1][0]);
+    const previous = points[index - 1], current = points[index], next = points[index + 1];
+    const before = current[0] - previous[0], after = next[0] - current[0];
+    const incoming = (current[channel] - previous[channel]) / before;
+    const outgoing = (next[channel] - current[channel]) / after;
+    if (incoming * outgoing <= 0) return 0;
+    const w1 = 2 * after + before, w2 = after + 2 * before;
+    return (w1 + w2) / (w1 / incoming + w2 / outgoing);
+  };
+  return a.slice(1).map((value, channel) => {
+    const i = channel + 1;
+    return (2 * t3 - 3 * t2 + 1) * value + (t3 - 2 * t2 + t) * span * tangent(end - 1, i)
+      + (-2 * t3 + 3 * t2) * b[i] + (t3 - t2) * span * tangent(end, i);
+  });
+}
+
 export function routePose(chapterIndex, travel) {
   const chapter = CHAPTERS[chapterIndex] || CHAPTERS[0];
   const distance = Math.max(0, Math.min(chapter.length, travel));
   const route = chapter.route;
+  if (chapter.id === "coast" || chapter.id === "city") {
+    const [x, y] = sampleFlightKeyframes(route, distance);
+    return { x, y };
+  }
   const end = route.findIndex(point => point[0] >= distance);
   if (end <= 0) return { x: route[0][1], y: route[0][2] };
   const a = route[end - 1], b = route[end];

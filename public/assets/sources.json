@@ -295,5 +295,44 @@
     "license": "Project-authored; no separate license declaration",
     "provenance": "Created locally for this project in Blender; no original video assets or external character model used.",
     "manifest": "../models/rider/manifest.json"
+  },
+  {
+    "asset": "marble_cliff_01",
+    "file": "coast-rock-color.jpg",
+    "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/marble_cliff_01/marble_cliff_01_diff_2k.jpg",
+    "sourcePage": "https://polyhaven.com/a/marble_cliff_01",
+    "author": "Amal Kumar",
+    "license": "CC0-1.0",
+    "licenseUrl": "https://polyhaven.com/license",
+    "bytes": 3013368,
+    "sha256": "60107dd781a928957420ea0db2f7e5ea5ebdd6ca81b1af4045a55a8dfb130694",
+    "resolution": "2k",
+    "type": "sRGB diffuse"
+  },
+  {
+    "asset": "marble_cliff_01",
+    "file": "coast-rock-normal.jpg",
+    "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/marble_cliff_01/marble_cliff_01_nor_gl_2k.jpg",
+    "sourcePage": "https://polyhaven.com/a/marble_cliff_01",
+    "author": "Amal Kumar",
+    "license": "CC0-1.0",
+    "licenseUrl": "https://polyhaven.com/license",
+    "bytes": 2660079,
+    "sha256": "8ea2ed3a93b8761b8b6289d44cbaa0fbf5807508251dcc193145318ec89089a4",
+    "resolution": "2k",
+    "type": "OpenGL tangent-space normal"
+  },
+  {
+    "asset": "marble_cliff_01",
+    "file": "coast-rock-roughness.jpg",
+    "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/marble_cliff_01/marble_cliff_01_rough_1k.jpg",
+    "sourcePage": "https://polyhaven.com/a/marble_cliff_01",
+    "author": "Amal Kumar",
+    "license": "CC0-1.0",
+    "licenseUrl": "https://polyhaven.com/license",
+    "bytes": 606545,
+    "sha256": "412e80793b7588fbd4b3855d049351ebd0a4445c67b866d5d1e059c311e26325",
+    "resolution": "1k",
+    "type": "linear roughness"
   }
 ]
