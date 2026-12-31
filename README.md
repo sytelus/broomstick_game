@@ -2,9 +2,9 @@
 
 A playable Three.js broom-flight game inspired by [this cinematic reference](https://x.com/askklaus/status/2138261673022804210). Fly through ten environments, collect wind charms, or watch the journey in cinematic mode.
 
-The complete route now includes the flower highlands, ocean storm, a separate street race, and a moonlit homecoming. Follow waypoint hints, collect 40 charms, fly through the portal, and land at the cottage. Progress saves locally; **Continue** resumes your flight. Dense foliage, volumetric clouds, wet-road reflections, and an articulated courier bring the environments to life. This is an independent reconstruction; exact visual parity has not been achieved.
+The complete route now includes the flower highlands, ocean storm, a separate street race, and a moonlit homecoming. Follow waypoint hints, collect 40 charms, fly through the portal, and land at the cottage. Progress saves locally; **Continue** resumes your flight. Locally hosted glTF woodland, cascaded sunlight shadows, contact shading, volumetric clouds, wet-road reflections, and a skinned animated courier bring the environments to life. This is an independent reconstruction; exact visual parity has not been achieved.
 
-![The meadow, with dense vegetation, a cottage, a windmill, and the broom rider](docs/images/v4/meadow.jpg)
+![The meadow, with dense vegetation, a cottage, a windmill, and the broom rider](docs/images/v5/meadow.jpg)
 
 ## Clone and run
 
@@ -17,11 +17,14 @@ npm ci
 npm run dev
 ```
 
-Open **http://localhost:3000** in a browser with WebGL2 enabled. All runtime textures, generated vegetation cutouts, the daylight environment, and fonts are committed to this repository. A regular Git clone includes them; Git LFS and the reference video are not required.
+Open **http://localhost:3000** in a browser with WebGL2 enabled. All runtime models, texture decoders, textures, vegetation cutouts, the daylight environment, and fonts are committed to this repository. A regular Git clone includes them; Git LFS and the reference video are not required.
 
 Choose **High** for the most detail, **Balanced** for a lighter rendering load, or **Low** for compatibility. The quality selector remembers your choice on that browser. You can also open `http://localhost:3000/?quality=high` to select a preset explicitly.
 
 Hardware acceleration is recommended. Detected software renderers keep the detailed scene but use lower-resolution shadows and skip postprocessing; their frame rate is not representative of a GPU-equipped machine.
+
+The rural tree models add about 21 MB to the initial meadow asset load. Quality
+presets reduce drawing and effects, rather than downloading different asset packs.
 
 ## Controls
 
@@ -63,12 +66,15 @@ The checks cover campaign routes, save validation, swept collision, keyboard/tou
 - [Environment coverage and gameplay](docs/environments.md): every visible setting, reference timestamps, route rules, saving, and completion.
 - [Architecture and validation](docs/architecture.md): module responsibilities, extension points, and visual-review steps.
 - [Rendered screenshots](docs/visual-review.md): checked-in chapter views, capture conditions, and remaining visual gaps.
+- [Rendering research](docs/rendering-research.md): current engine comparison, implemented techniques, and deferred tradeoffs.
+- [Reference provenance](docs/reference-provenance.md): what is verified about the clip and current character tooling.
 - [Reference matching](docs/fidelity.md): comparison landmarks and the opt-in real-render capture tool.
+- [Editable rider](public/models/rider/README.md): Blender source, reproducible export, and flight animation clips.
 - [Assets and provenance](docs/assets.md): included files, source licenses, and replacement guidance.
 - [Asset manifest](public/assets/sources.json): individual sources for the checked-in images and HDR environment.
 
 ## Current limits
 
-The original source code, models, textures, and animation clips were not available. All settings visible in the supplied video are represented, but architecture, terrain, the character, and motion remain procedural approximations. The route advances forward through chapters joined by fades. Collision uses coarse bounds rather than exact mesh surfaces, and the original soundtrack is not included; ambient wind and pickup effects are synthesized locally.
+The original source code, models, textures, and animation clips were not available. All settings visible in the supplied video are represented, but architecture, terrain, the character, and motion remain reconstructions. Authored CC0 tree models replace the rural canopy approximations, but they are not the original trees. The route advances forward through chapters joined by fades. Collision uses coarse bounds rather than exact mesh surfaces, and the original soundtrack is not included; ambient wind and pickup effects are synthesized locally.
 
-The next substantial fidelity gain would come from matching authored character animation and environment assets, especially the coast and city. Increasing mesh counts alone will not reproduce the reference's composition, materials, or motion. Hardware frame-rate validation remains separate from the software-rendered visual checks.
+The next substantial fidelity gain would come from matching the original camera motion and scene-specific assets, especially the coast and city. The new authored rider and rural trees improve the pipeline but still need reference-based art direction. Increasing mesh counts alone will not reproduce the reference's composition, materials, or motion. Hardware frame-rate validation remains separate from the software-rendered visual checks.

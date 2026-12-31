@@ -954,7 +954,9 @@ window.__flight = {
 function animate() {
   requestAnimationFrame(animate);
   if (captureFrozen) return;
-  if (reviewMode && (!texturesReady || !skyReady || !environmentReady || !riderReady)) return;
+  // Finish decoding before submitting the dense world. Rendering incomplete
+  // scenery in a tight loop can starve asset initialization on software WebGL.
+  if (!texturesReady || !skyReady || !environmentReady || !riderReady) return;
   const dt = reviewMode ? 0 : Math.min(clock.getDelta(), 0.1);
   if (!state.paused) state.time += dt;
   update(state.paused ? 0 : dt, reviewMode);

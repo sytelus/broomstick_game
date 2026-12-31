@@ -29,6 +29,9 @@ blender --background --threads 1 --factory-startup --python tools/build-rider.py
 
 This creates `courier.blend`, `courier.glb` and `build-info.json` in this directory. It uses Blender's bundled Python only. Geometry, colors and poses are deterministic; binary file metadata need not be byte-identical between saves. The `.blend` is compressed and backup `.blend1` files are disabled by the builder.
 
+Before committing a rebuilt asset, refresh its preview and the byte sizes/hashes
+in this directory's `manifest.json` and `public/assets/sources.json`.
+
 The readable source of truth is [`tools/build-rider.py`](../../../tools/build-rider.py). Major editing points are:
 
 - `RINGS` and the dress-surface construction control the continuous torso, armholes, sleeves, broad folds and asymmetric hem. `dress_weights()` assigns the pelvis, chest, arm and hem influences.

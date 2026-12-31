@@ -35,6 +35,11 @@ The application is a client-side ES-module game. Vite handles development and bu
 
 The source reference video and intermediate captures are not runtime dependencies. Local `artifacts/`, `dist/`, and `node_modules/` are ignored by Git.
 
+Frame submission pauses until critical model, texture and sky initialization has
+finished. This prevents partially loaded dense scenery from filling a software
+renderer queue before decoding can finish. Chapter changes retain the previous
+frame while the next world's `ready` promise settles.
+
 ## Scene contracts
 
 Environment constructors return a Three.js `group` and an `update(time, dt, playerPosition)` method; implementations may ignore unused arguments. Treat the passed player vector as read-only. They can also expose legacy spherical `colliders`, static `obstacles`, dynamic `getObstacles()`, `groundHeight(x, z)`, `wind(time, playerPosition)`, and `setQuality(quality)`. An optional `ready` promise must resolve only after model decoding, texture transcoding and scene attachment. Flight advancement and review captures wait for it. A generation token ignores readiness from previously selected chapters; the map remains usable while loading. Box obstacles use `{min:{x,y,z},max:{x,y,z}}` or flat `minX/maxX/...` fields. Swept collision checks prevent tunneling through thin objects during boost. The controller caches chapters and swaps their groups into the scene. Keep the route along negative Z, with the initial position near Z=85, when extending an existing chapter.
@@ -85,7 +90,7 @@ The current static URLs assume deployment at the origin root. For a future subdi
 
 The functional tests use Low quality and replace WebGL draw methods with no-ops before the app starts. Scene construction, loaders, input handlers, timers, DOM behavior, and game state still execute. They do not exercise the bloom/output-pass shaders or validate rendered pixels and GPU speed. Keep this distinction explicit when reporting validation.
 
-`npm run test:render` is an optional real-draw eviction/revisit smoke check. It owns port4176, renders coast/storm/meadow/city switches in Low quality, checks the two-world cache and browser errors, and closes its server/browser afterward. It creates no screenshots or video. It can be slow under software WebGL and is not part of routine CI.
+`npm run test:render` is an optional real-draw eviction/revisit smoke check. It owns port4176, renders coast/storm/meadow/city switches in Low quality, checks the two-world cache and browser errors, and closes its server/browser afterward. It starts from a frozen review frame and submits one real frame after each chapter finishes loading; it does not replace GPU draw methods. It creates no screenshots or video. It can be slow under software WebGL and is not part of routine CI.
 
 For a visual change, use a real browser render separately:
 

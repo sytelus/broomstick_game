@@ -15,14 +15,26 @@ try {
   page.on('pageerror',e=>errors.push(e.message));
   page.on('console',m=>{if(m.type()==='error') errors.push(m.text());});
   page.setDefaultTimeout(180000);
-  await page.goto('http://127.0.0.1:4176/?quality=low',{waitUntil:'networkidle'});
+  // Review mode waits for assets and automatically freezes after one real draw.
+  // Starting an animated welcome meadow can fill SwiftShader's command queue
+  // before Playwright gets a chance to freeze it.
+  console.log('Loading the initial coast frame');
+  await page.goto('http://127.0.0.1:4176/?review=1&chapter=coast&quality=low',{waitUntil:'domcontentloaded'});
   await page.waitForFunction(()=>document.documentElement.dataset.ready==='true');
-  await page.evaluate(()=>window.__flight.freezeFrame());
-  for (const index of [4,5,0,5,7,0]) {
-    await page.locator(index===4?'#explore':'#chapter-menu').click();
+  await page.evaluate(()=>{
+    window.__flight.freezeFrame();
+    document.body.classList.remove('hud-hidden');
+  });
+  for (const index of [5,0,5,7,0,4]) {
+    console.log(`Loading revisit chapter ${index}`);
+    await page.locator('#chapter-menu').click();
     await page.locator('.chapter-card').nth(index).click();
-    await page.waitForLoadState('networkidle');
-    await page.waitForFunction(()=>window.__flight.getState().assetsReady);
+    await page.waitForFunction(expected=>{
+      const state=window.__flight.getState();
+      return state.chapter===expected && (state.assetsReady || state.assetErrors.length>0);
+    },index);
+    const loadingState=await page.evaluate(()=>window.__flight.getState());
+    if(loadingState.assetErrors.length) throw Error(loadingState.assetErrors.join('\n'));
     await page.evaluate(async()=>{
       window.__flight.resumeFrames();
       await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));

@@ -1,0 +1,76 @@
+{
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "state": {
+    "mode": "play",
+    "chapter": 5,
+    "chapterId": "storm",
+    "chapterLength": 340,
+    "chapterCount": 10,
+    "completed": [],
+    "elapsed": 0,
+    "bumps": 0,
+    "cachedWorlds": 1,
+    "travel": 0,
+    "time": 1.5,
+    "x": 0,
+    "y": 10,
+    "speed": 9.5,
+    "paused": true,
+    "collected": 0,
+    "drawCalls": 44,
+    "triangles": 247766,
+    "quality": "high",
+    "review": true,
+    "softwareRenderer": true,
+    "compatibilityRendering": false,
+    "assetsReady": true,
+    "assetErrors": [],
+    "renderingFeatures": {
+      "backend": "WebGL2",
+      "threeRevision": "188",
+      "cascadedShadows": false,
+      "shadowCascades": 0,
+      "shadowResolution": 0,
+      "shadowDistance": 0,
+      "ambientOcclusion": "off",
+      "aoSamples": 0,
+      "aoResolution": "off",
+      "temporalAccumulation": false,
+      "antialiasing": "SMAA",
+      "bloom": true
+    },
+    "character": {
+      "source": "/models/rider/courier.glb",
+      "bones": 29,
+      "clips": [
+        "Boost",
+        "Cruise",
+        "Hover"
+      ],
+      "weights": {
+        "Hover": 0,
+        "Cruise": 1,
+        "Boost": 0
+      },
+      "ambientFill": 0.12
+    },
+    "charmsVisible": false,
+    "pixelRatio": 1,
+    "camera": {
+      "position": [
+        0,
+        12.6,
+        95
+      ],
+      "target": [
+        0,
+        11.2,
+        67
+      ],
+      "fov": 60
+    }
+  }
+}
