@@ -46,7 +46,7 @@ The current static URLs assume deployment at the origin root. For a future subdi
 
 `tests/helpers.mjs` centralizes browser launch and error reporting. The default browser is the version installed by Playwright; `CHROMIUM_PATH` is an optional override. `tests/run.mjs` owns the Vite listener on 127.0.0.1:4174 and shuts it down on completion or interruption. A busy port causes a clear failure rather than testing an unrelated app.
 
-The functional tests replace WebGL draw methods with no-ops before the app starts. Scene construction, loaders, shaders, input handlers, timers, DOM behavior, and game state still execute, but rendered pixels and GPU speed are outside their scope. Keep this distinction explicit when reporting validation.
+The functional tests use Low quality and replace WebGL draw methods with no-ops before the app starts. Scene construction, loaders, input handlers, timers, DOM behavior, and game state still execute. They do not exercise the bloom/output-pass shaders or validate rendered pixels and GPU speed. Keep this distinction explicit when reporting validation.
 
 For a visual change, use a real browser render separately:
 

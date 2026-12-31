@@ -1,6 +1,6 @@
 # Rendered screenshots
 
-These are actual browser renders of the checked-in application, not reference frames or concept images. Both were captured at 1100 × 700 with High selected in headless Chromium using SwiftShader. Software-renderer compatibility settings therefore apply: capped pixel density and shadow resolution, without bloom. A hardware-accelerated browser is the intended way to judge motion and performance.
+These are actual browser renders of the checked-in application, not reference frames or concept images. Both were captured at 1100 × 700 with High selected in headless Chromium using SwiftShader. Software-renderer compatibility settings therefore apply: capped pixel density and shadow resolution, without bloom. These captures do not validate hardware-only postprocessing. A hardware-accelerated browser is the intended way to judge motion and performance.
 
 ## Meadow
 
