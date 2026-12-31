@@ -97,38 +97,39 @@ export function addVegetationWind(
   material.customProgramCacheKey = () => `vegetation-${amplitude}-${rooted}`;
 }
 
-/** Nine individually bent blades, including broader leaves among fine grass. */
+/** Bowed blades with a broad lower leaf layer. The clustered silhouette matters
+ * more than increasing the count of straight needles at sub-pixel widths. */
 export function grassTuftGeometry() {
   const random = seededRandom(9147);
-  const positions = [],
-    colors = [],
-    indices = [];
-  const rootColor = new THREE.Color("#496c40");
-  const tipColor = new THREE.Color("#a8b870");
+  const positions = [], colors = [], indices = [];
+  const rootColor = new THREE.Color("#385c25");
+  const bladeColor = new THREE.Color("#7d9d45");
+  const tipColor = new THREE.Color("#b4b86b");
   const color = new THREE.Color();
   for (let blade = 0; blade < 9; blade++) {
+    const broad = blade < 2;
     const angle = random() * Math.PI * 2;
     const rootAngle = random() * Math.PI * 2;
-    const rootRadius = Math.sqrt(random()) * 0.23;
+    const rootRadius = Math.sqrt(random()) * .22;
     const rootX = Math.cos(rootAngle) * rootRadius;
     const rootZ = Math.sin(rootAngle) * rootRadius;
-    const height = 0.47 + random() * 0.53;
-    const width = blade % 3 === 0 ? .045 + random() * .025 : .014 + random() * .02;
-    const bend = 0.12 + random() * 0.3;
+    const height = broad ? .3 + random() * .24 : .53 + random() * .5;
+    const width = broad ? .06 + random() * .05 : .018 + random() * .026;
+    const bend = broad ? .23 + random() * .2 : .18 + random() * .38;
     const first = positions.length / 3;
-    for (let segment = 0; segment < 4; segment++) {
-      const progress = segment / 4;
-      const lean = progress * progress * bend;
-      const halfWidth = width * (1 - progress * 0.83) * 0.5;
+    for (let segment = 0; segment < 6; segment++) {
+      const t = segment / 6;
+      const lean = Math.pow(t, 1.65) * bend;
+      const halfWidth = width * Math.pow(Math.sin((t * .89 + .08) * Math.PI), .65) * .5;
       const x = rootX + Math.cos(angle) * lean;
       const z = rootZ + Math.sin(angle) * lean;
-      color.copy(rootColor).lerp(tipColor, progress * 0.9 + blade * 0.01);
+      const y = height * (t - .2 * t * t * t);
+      color.copy(rootColor).lerp(bladeColor, Math.min(1, t * 1.8));
+      if (t > .55) color.lerp(tipColor, (t - .55) * .9);
       for (const side of [-1, 1]) {
-        positions.push(
-          x + Math.sin(angle) * halfWidth * side,
-          height * progress,
-          z - Math.cos(angle) * halfWidth * side,
-        );
+        positions.push(x + Math.sin(angle) * halfWidth * side,
+          y + side * Math.sin(t * 3 + blade) * width * .17,
+          z - Math.cos(angle) * halfWidth * side);
         colors.push(color.r, color.g, color.b);
       }
       if (segment > 0) {
@@ -136,28 +137,22 @@ export function grassTuftGeometry() {
         indices.push(row - 2, row - 1, row, row - 1, row + 1, row);
       }
     }
-    positions.push(
-      rootX + Math.cos(angle) * bend,
-      height,
-      rootZ + Math.sin(angle) * bend,
-    );
+    positions.push(rootX + Math.cos(angle) * bend, height * .8, rootZ + Math.sin(angle) * bend);
     colors.push(tipColor.r, tipColor.g, tipColor.b);
-    indices.push(first + 6, first + 7, first + 8);
+    indices.push(first + 10, first + 11, first + 12);
   }
   const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute(
-    "position",
-    new THREE.Float32BufferAttribute(positions, 3),
-  );
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
-  // A little upward normal bias approximates the light scattered through a blade.
+  // A small skyward bias approximates thin-leaf transmission, without making
+  // every blade equally bright or removing its curved surface shading.
   const normals = geometry.attributes.normal;
   const normal = new THREE.Vector3();
   for (let index = 0; index < normals.count; index++) {
     normal.fromBufferAttribute(normals, index);
-    normal.y = Math.abs(normal.y) + 0.35;
+    normal.y = Math.abs(normal.y) + .18;
     normal.normalize();
     normals.setXYZ(index, normal.x, normal.y, normal.z);
   }
@@ -261,7 +256,7 @@ export function createVegetation(group, terrainHeight, random, options = {}) {
     `,
     );
   };
-  grassMaterial.customProgramCacheKey = () => "curved-grass-translucency";
+  grassMaterial.customProgramCacheKey = () => "bowed-meadow-sward-v2";
 
   const barkMaterial = includeTrees ? new THREE.MeshStandardMaterial({
     color: "#d3d0b4",
@@ -500,17 +495,18 @@ export function createVegetation(group, terrainHeight, random, options = {}) {
   const grasses = [];
   // Highest density belongs to the lane shoulders; the open fields are irregular.
   // Every tuft is real curved geometry, so close views have no opaque card edges.
-  for (let index = 0; index < 30000; index++) {
-    const close = index < 20500;
+  for (let index = 0; index < 27000; index++) {
+    const close = index < 18500;
     const z = close ? range(15, 125) : range(-245, 140);
     const side = random() < 0.5 ? -1 : 1;
     const distance = close
-      ? 1.8 + Math.pow(random(), 1.7) * 18
-      : 1.9 + Math.pow(random(), 1.6) * 64;
+      ? 2.3 + Math.pow(random(), 1.7) * 18
+      : 2.3 + Math.pow(random(), 1.6) * 64;
     const x = side * distance + Math.sin(z * 0.025) * 0.34;
     if (Math.abs(x + 7.5) < 4.8 && Math.abs(z - 52) < 4.4) continue;
-    const vergeHeight = distance < 3.4 ? 1.05 : 1.18;
-    const patchHeight = 0.9 + Math.sin(x * 0.34 + z * 0.19) * 0.18;
+    const vergeHeight = distance < 3.6 ? .78 : 1.05;
+    const patchHeight = .86 + Math.sin(x * .34 + z * .19) * .22;
+    const patchLight = .8 + Math.sin(x * .42 + z * .17) * .1 + random() * .08;
     grasses.push({
       x,
       y: terrainHeight(x, z) - 0.015,
@@ -520,13 +516,13 @@ export function createVegetation(group, terrainHeight, random, options = {}) {
       sz: range(0.9, 1.55),
       ry: random() * Math.PI * 2,
       color: new THREE.Color().setHSL(
-        range(0.18, 0.25),
-        range(0.025, 0.1),
-        range(0.65, 0.92),
+        range(.18, .235),
+        range(.12, .23),
+        patchLight,
       ),
     });
   }
-  for (let index = 0; index < 2100; index++) {
+  for (let index = 0; index < 1300; index++) {
     const z = range(-230, 135);
     // Broken rather than continuous grassy center, with a few plants on the edges.
     if (Math.sin(z * 0.36) + Math.cos(z * 0.19) < -0.5) continue;
@@ -536,7 +532,7 @@ export function createVegetation(group, terrainHeight, random, options = {}) {
       y: terrainHeight(x, z) + 0.015,
       z,
       sx: range(0.6, 1.0),
-      sy: range(0.18, 0.5),
+      sy: range(.18, .36),
       sz: range(0.6, 1.0),
       ry: random() * Math.PI * 2,
     });
@@ -545,6 +541,64 @@ export function createVegetation(group, terrainHeight, random, options = {}) {
     cellLength: 65,
     castShadow: false,
     name: "Curved meadow grass",
+  });
+
+  // Low broad leaves interrupt the grass needles at the path edge. Each
+  // reusable rosette has real curved leaf surfaces and a darker rooted center.
+  const cloverPieces = [];
+  for (let leaf = 0; leaf < 6; leaf++) {
+    const angle = leaf * 2.399;
+    const size = leaf % 2 ? .19 : .15;
+    const geometry = new THREE.PlaneGeometry(size, size * 1.35, 3, 4);
+    const p = geometry.attributes.position;
+    const colors = [];
+    for (let i = 0; i < p.count; i++) {
+      const t = THREE.MathUtils.clamp(p.getY(i) / (size * 1.35) + .5, 0, 1);
+      const x = p.getX(i) * Math.pow(Math.sin(t * Math.PI), .6);
+      const z = .07 + t * size * 1.35;
+      const y = .09 + Math.sin(t * Math.PI * .8) * .09 - Math.abs(x) * .3;
+      p.setXYZ(i, x * Math.cos(angle) + z * Math.sin(angle),
+        y, z * Math.cos(angle) - x * Math.sin(angle));
+      const c = new THREE.Color("#47702d").lerp(new THREE.Color("#89a752"), t * .55);
+      colors.push(c.r, c.g, c.b);
+    }
+    geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+    geometry.computeVertexNormals();
+    cloverPieces.push(geometry);
+  }
+  const clovers = [];
+  for (let i = 0; i < 3900; i++) {
+    const z = i < 2600 ? range(25, 125) : range(-230, 135);
+    const x = (i % 2 ? -1 : 1) * range(2.35, 7.5) + Math.sin(z * .024) * .35;
+    if (Math.sin(x * 1.1 + z * .3) < -.4) continue;
+    clovers.push({ x, z, y: terrainHeight(x, z) + .015,
+      s: range(.75, 1.65), ry: random() * Math.PI * 2,
+      color: new THREE.Color().setHSL(.21, .15, range(.78, .96)) });
+  }
+  instanceField(group, mergeGeometries(cloverPieces), grassMaterial, clovers, {
+    cellLength: 65, name: "Clover and dock ground cover",
+  });
+
+  const swardMaterial = new THREE.MeshStandardMaterial({
+    map: assetTexture("/assets/meadow-grass.png"), color: "#d1dcaa",
+    alphaTest: .58, alphaToCoverage: true, side: THREE.DoubleSide,
+    roughness: 1, envMapIntensity: .65,
+  });
+  addVegetationWind(swardMaterial, windTime, .05, true);
+  const swardGeometry = new THREE.PlaneGeometry(1, 1, 2, 3);
+  swardGeometry.translate(0, .5, 0);
+  const sward = [];
+  for (let index = 0; index < 2600; index++) {
+    const side = index % 2 ? 1 : -1;
+    const x = side * range(7, 38), z = range(-230, 130);
+    if (Math.abs(x + 7.5) < 5 && Math.abs(z - 52) < 5) continue;
+    sward.push({ x, z, y: terrainHeight(x, z) - .02,
+      sx: range(1.1, 1.9), sy: range(.55, 1.05), sz: 1,
+      ry: random() * Math.PI * 2, rx: range(-.12, .12),
+      color: new THREE.Color().setHSL(.21, .17, range(.76, .94)) });
+  }
+  instanceField(group, swardGeometry, swardMaterial, sward, {
+    cellLength: 65, name: "Leafy middle-distance sward",
   });
 
   const fernMaterial = new THREE.MeshStandardMaterial({

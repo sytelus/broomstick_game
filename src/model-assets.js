@@ -105,8 +105,18 @@ function addTreeWind(material, time, leafCanopy = false) {
         `)
         .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
           // Leaf sprays scatter light as a crown, not as opaque flat shelves.
-          normal = normalize(mix(normal, normalize(vTreeCanopyNormal), .67));
+          normal = normalize(mix(normal, normalize(vTreeCanopyNormal), .8));
         `);
+      shader.fragmentShader = shader.fragmentShader.replace("#include <map_fragment>", `
+        #include <map_fragment>
+        // The atlas contains dark, saturated leaf color. Compress its
+        // baked contrast and retain pigment variation before scene lighting;
+        // otherwise that darkness is multiplied by vertex AO and canopy shade.
+        float leafAlbedoLuminance = dot(diffuseColor.rgb, vec3(.2126, .7152, .0722));
+        vec3 balancedLeaf = mix(diffuseColor.rgb,
+          leafAlbedoLuminance * vec3(.78, 1.04, .72), .38);
+        diffuseColor.rgb = balancedLeaf * pow(max(leafAlbedoLuminance, .008), -.2);
+      `);
       const directCall = "RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );";
       const wrappedLights = THREE.ShaderChunk.lights_fragment_begin.replaceAll(directCall, `${directCall}
         // directLight already contains the light's shadow visibility. This
@@ -122,22 +132,38 @@ function addTreeWind(material, time, leafCanopy = false) {
           // Use the actual hemisphere / probe / environment irradiance, so this
           // contribution disappears with the lighting instead of glowing.
           float leafLuminance = dot(material.diffuseColor, vec3(.2126, .7152, .0722));
-          vec3 scatteredLeaf = sqrt(max(leafLuminance, 0.)) * vec3(.24, .52, .57);
-          reflectedLight.indirectDiffuse = reflectedLight.indirectDiffuse * 1.45
-            + irradiance * scatteredLeaf * (RECIPROCAL_PI * .20);
+          vec3 scatteredLeaf = sqrt(max(leafLuminance, 0.)) * vec3(.28, .48, .56);
+          reflectedLight.indirectDiffuse = reflectedLight.indirectDiffuse * 1.65
+            + irradiance * scatteredLeaf * (RECIPROCAL_PI * .45);
         #endif
       `);
     }
   };
-  material.customProgramCacheKey = () => `authored-tree-wind-v3-${leafCanopy}`;
+  material.customProgramCacheKey = () => `authored-tree-wind-v4-${leafCanopy}`;
 }
 
-/** Soften baked card shading while keeping the original silhouettes and UVs. */
+/** Adapt the authored leaf sprays without changing branches, UVs or density. */
 function prepareLeafCanopy(geometry, material) {
+  const positions = geometry.attributes.position;
+  const wind = geometry.attributes._wind;
+  if (wind) {
+    // The author's blue wind weight separates a leaf's root (.35) and tip (1).
+    // A small static curl breaks aligned card edges while keeping every root
+    // on its twig. Baking it here makes display, depth and shadow silhouettes
+    // identical, and keeps all LODs on the same deterministic deformation.
+    for (let index = 0; index < positions.count; index++) {
+      const x = positions.getX(index), y = positions.getY(index), z = positions.getZ(index);
+      const tip = THREE.MathUtils.clamp((wind.getZ(index) - .35) / .65, 0, 1);
+      const phase = x * 2.7 + z * 2.1 + wind.getY(index) * 17;
+      const curl = .19 * (Math.sin(phase) * .65 + Math.cos(phase * .63) * .35);
+      positions.setY(index, y + tip * tip * curl);
+    }
+    geometry.computeVertexNormals();
+    geometry.computeBoundingSphere();
+  }
   geometry.computeBoundingBox();
   const center = geometry.boundingBox.getCenter(new THREE.Vector3());
   const radius = geometry.boundingBox.getSize(new THREE.Vector3()).multiplyScalar(0.5);
-  const positions = geometry.attributes.position;
   const normals = new Float32Array(positions.count * 3);
   const direction = new THREE.Vector3();
   for (let index = 0; index < positions.count; index++) {
@@ -156,7 +182,7 @@ function prepareLeafCanopy(geometry, material) {
           : colors.getComponent(index, component);
     geometry.setAttribute("color", new THREE.BufferAttribute(values, colors.itemSize));
   }
-  material.normalScale?.multiplyScalar(0.6);
+  material.normalScale?.multiplyScalar(.35);
   material.roughness = Math.max(0.78, material.roughness);
   // The source's 0.5 threshold loses fine leaves once their alpha mips shrink.
   // Use the same threshold in the visible and depth materials to retain crowns.

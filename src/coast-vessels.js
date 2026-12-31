@@ -25,7 +25,10 @@ function roundedDeck(width, length, radius, height) {
   const geometry = new THREE.ExtrudeGeometry(shape, {
     depth: height,
     steps: 1,
-    bevelEnabled: false,
+    bevelEnabled: true,
+    bevelThickness: .035,
+    bevelSize: .045,
+    bevelSegments: 2,
     curveSegments: 5,
   });
   geometry.rotateX(-Math.PI / 2);
@@ -67,7 +70,7 @@ export function createLiner() {
   const white = mat("#e3e3d9", { roughness: 0.53 }),
     shade = mat("#69777a", { roughness: 0.7 });
   const blue = mat("#183648", { roughness: 0.6, metalness: 0.18 }),
-    glass = mat("#263a40", { roughness: 0.32, metalness: 0.18 });
+    glass = mat("#476374", { roughness: 0.19, metalness: 0.45 });
   const rail = mat("#bbc6c4", { roughness: 0.5, metalness: 0.4 }),
     orange = mat("#bb563d", { roughness: 0.65 });
   const deck = surfaceMaterial("#a89b80", "bark", [6, 22]);
@@ -93,8 +96,15 @@ export function createLiner() {
         side < 0 ? Math.PI : 0,
       );
     }
-    for (let z = -32; z < 44; z += 3.5) {
-      b.add("box", glass, side * 13.54, 8.6, z, 0.06, 0.95, 1.6);
+    for (const y of [6.7, 8.15, 9.6]) {
+      for (let z = -32; z < 44; z += 2.15) {
+        // Smaller cabin windows and their inset sill give the hull the correct
+        // passenger-deck scale at the close fly-by.
+        b.add("box", shade, side * 13.555, y, z, .055, .71, .84);
+        b.add("box", glass, side * 13.59, y + .035, z, .035, .55, .68);
+        b.add("box", rail, side * 13.61, y - .36, z, .09, .035, .86);
+      }
+      b.add("box", rail, side * 13.565, y - .65, 5.5, .025, .026, 83);
     }
     b.add("box", blue, side * 13.56, 11.05, 1, 0.07, 0.35, 83);
   }
@@ -221,6 +231,10 @@ export function createLiner() {
     for (let z = -28; z < 37; z += 9) {
       b.add(hullGeometry(2.2, 7.1, 0.95), orange, side * 14.2, 11.5, z);
       b.add(roundedDeck(1.9, 5.6, 0.7, 0.75), white, side * 14.2, 11.95, z);
+      for (const dz of [-1.75, -.9, 0, .9, 1.75]) {
+        b.add("box", glass, side * 15.17, 12.02, z + dz, .035, .35, .58);
+        b.add("box", rail, side * 15.19, 11.8, z + dz, .06, .045, .7);
+      }
       for (const dz of [-2.2, 2.2])
         beam(
           b,
@@ -237,6 +251,11 @@ export function createLiner() {
       b.add("box", white, side * 12.3, 12.25, z, 0.07, 0.07, 1.5);
     }
   b.finish();
+  // Floors, cabin cores and hull cast real shadows into the balcony recesses.
+  // Tiny rail/window batches receive them without recapturing thousands of rods.
+  group.traverse(object => {
+    if (object.isMesh) object.castShadow = [white, shade, blue].includes(object.material);
+  });
   group.position.set(36, 0, -88);
   group.rotation.y = -0.1;
   return group;

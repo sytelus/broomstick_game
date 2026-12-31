@@ -9,6 +9,8 @@ import {
   surfaceMaterial,
 } from "./chapter-utils.js";
 import { createCityFacades } from "./city-facades.js";
+import { addCityArchitectureDetail } from "./city-architecture-detail.js";
+import { createCityGlassReflection } from "./city-glass-reflection.js";
 import { createHarborWater } from "./harbor-water.js";
 import { createCityFireworks } from "./city-fireworks.js";
 
@@ -28,6 +30,7 @@ export function createHarborCity(options = {}) {
   const b = batcher(architecture),
     f = batcher(fittings);
   const facades = createCityFacades();
+  let closeGlass;
   const water = createHarborWater(options);
   group.add(water.mesh);
   const stone = surfaceMaterial("#867766", "ground", [3, 3], {
@@ -35,12 +38,14 @@ export function createHarborCity(options = {}) {
   });
   const paving = mat("#7f7770"),
     asphalt = mat("#252933", { roughness: 0.53 });
-  const roof = mat("#333a42", { roughness: 0.6, metalness: 0.16 });
-  const cornice = mat("#847f78"),
+  const roof = mat("#596572", { roughness: 0.72, metalness: 0.12 });
+  const cornice = mat("#9e9d96"),
     darkMetal = mat("#242c32", { metalness: 0.65, roughness: 0.4 });
   const silver = mat("#9cabb6", { metalness: 0.75, roughness: 0.34 });
   const white = mat("#e1dfd4", { roughness: 0.5 });
-  const boatWhite = mat("#f0eee4", { roughness: 0.32, metalness: 0.12 });
+  const boatWhite = mat("#e1e0d5", { roughness: 0.38, metalness: 0.12 });
+  const hullPaints = [boatWhite, mat("#adbbc2", { roughness: .45, metalness: .18 }),
+    mat("#354d60", { roughness: .38, metalness: .22 }), mat("#77877c", { roughness: .46, metalness: .12 })];
   const glass = mat("#142b3d", { roughness: 0.18, metalness: 0.68 });
   const teak = mat("#89735b", { roughness: 0.6 });
   const warm = mat("#ffe4ae", { emissive: "#ffcb76", emissiveIntensity: 2.2 });
@@ -50,7 +55,7 @@ export function createHarborCity(options = {}) {
     emissive: "#26876b",
     emissiveIntensity: 0.65,
   });
-  const vegetation = mat("#1b3932", { roughness: 1 });
+  const vegetation = mat("#315449", { roughness: .9, side: THREE.DoubleSide });
   const bark = mat("#58483c", { roughness: 1 });
   const oneHull = hullGeometry(1, 1, 0.23);
   // Flat outlined decks avoid drawing a second hidden underwater hull.
@@ -89,6 +94,13 @@ export function createHarborCity(options = {}) {
     for (let x = -16; x < 0; x += 3.6)
       f.add("box", white, x, 0.1, z - 5.4, 0.14, 0.02, 1.5);
   }
+  // Secondary service street beneath the first canyon pass. Road surfaces and
+  // thin sidewalks give the deep view a coherent scale instead of bare ground.
+  f.add("box", asphalt, -40.5, .035, -115, 7.2, .14, 650);
+  for (const side of [-1, 1])
+    f.add("box", paving, -40.5 + side * 3.65, .18, -115, .62, .36, 650);
+  for (let z = 202; z > -430; z -= 11)
+    f.add("box", white, -40.5, .12, z, .08, .015, 2.6);
   // Cross streets split the shoreline into actual city blocks.
   for (let z = 150; z > -680; z -= 84) {
     f.add("box", asphalt, -125, 0.025, z, 216, 0.13, 13);
@@ -102,23 +114,39 @@ export function createHarborCity(options = {}) {
     const material = facades.materials[family % facades.materials.length];
     const rounded = (!near && index % 7 === 3) || x > -20;
     const body = rounded ? roundTower : "box";
-    b.add(body, material, x, h * 0.5, z, w, h, d);
-    b.add(body, roof, x, h + 0.35, z, w + 0.18, 0.7, d + 0.18);
+    // Selected skyline towers narrow in real tiers. The conservative collision
+    // box remains unchanged; setbacks only remove volume from its interior.
+    const stepped = !near && !rounded && index % 4 === 1;
+    const extents = (level) => stepped && level > h * .84 ? [.79, .84]
+      : stepped && level > h * .22 ? [.92, .95] : [1, 1];
+    if (stepped) {
+      b.add(body, material, x, h * .11, z, w, h * .22, d);
+      b.add(body, material, x, h * .53, z, w * .92, h * .62, d * .95);
+      b.add(body, material, x, h * .92, z, w * .79, h * .16, d * .84);
+      for (const level of [.22, .84]) {
+        const [sw, sd] = extents(h * level - .01);
+        b.add(body, cornice, x, h * level, z, w * sw + .1, .23, d * sd + .1);
+      }
+    } else b.add(body, material, x, h * .5, z, w, h, d);
+    const [roofWidth, roofDepth] = extents(h);
+    b.add(body, roof, x, h + .16, z, w * roofWidth, .32, d * roofDepth);
     const horizontal = family % 3 === 0 ? 3.1 : family % 3 === 1 ? 9.3 : 15.5;
-    for (let level = horizontal; level < h; level += horizontal)
+    for (let level = horizontal; level < h; level += horizontal) {
+      const [sw, sd] = extents(level);
       b.add(
         body,
         family % 3 === 0 ? roof : cornice,
         x,
         level,
         z,
-        w + 0.35,
-        0.16,
-        d + 0.35,
+        w * sw + 0.16,
+        0.12,
+        d * sd + 0.16,
       );
+    }
     // Corner columns, parapets and roof equipment read as physical relief at
     // street-flyby distances; the distant window field remains one draw batch.
-    if (!rounded && (near || index % 3 === 0)) {
+    if (!rounded && !stepped && (near || index % 3 === 0)) {
       for (const sx of [-1, 1])
         for (const sz of [-1, 1])
           b.add(
@@ -163,6 +191,8 @@ export function createHarborCity(options = {}) {
         b.add("ball", red, x, h + crownH + 12, z, 0.16, 0.16, 0.16);
       }
     }
+    if (!stepped) addCityArchitectureDetail(b, { x, z, w, d, h, index, near, rounded },
+      { roof, cornice, darkMetal, silver, glass, warm, vegetation });
     obstacles.push(
       obstacleBox(`harbor-building-${index}`, x, h * 0.5, z, w, h, d),
     );
@@ -178,6 +208,10 @@ export function createHarborCity(options = {}) {
       h = 18 + random() * 24;
     const x = -27 - w * 0.12;
     building(x, z, w, d, h, 2 + (row % 4), buildingId++, true);
+    if (row === 12) {
+      closeGlass = createCityGlassReflection({ x: x + w * .5 + .095, z, width: d, height: h }, options);
+      group.add(closeGlass.mesh);
+    }
     for (let floor = 5; floor < h - 2; floor += 6.2) {
       b.add("box", cornice, x + w * 0.5 + 0.7, floor, z, 1.7, 0.25, d * 0.93);
       b.add(
@@ -269,6 +303,34 @@ export function createHarborCity(options = {}) {
     if (!pier)
       f.add(poolGeometry, pools, -8, 0.135, z, 18, 23, 1, -Math.PI / 2);
   }
+  for (let z = 200; z > -400; z -= 18) {
+    lamp(-37.3, z, 5.6, true);
+    f.add(poolGeometry, pools, -40.5, .14, z, 8, 17, 1, -Math.PI / 2);
+    f.add("box", darkMetal, -37.3, .55, z + 3, .5, 1.1, .5);
+    f.add("box", silver, -37.3, 1.15, z + 3, .56, .08, .56);
+    f.add("box", darkMetal, -37.2, 2.5, z - 3, .055, 5, .055);
+    f.add("box", cornice, -37.2, 4.25, z - 3, .12, .65, 1.1);
+  }
+  // Cambered, tapered leaflets are instanced into pinnate palm fronds. The
+  // previous box segments read as rigid pipes against the harbor sky.
+  const leafVertices = [], leafIndices = [];
+  for (let section = 0; section <= 4; section++) {
+    const t = section / 4, blade = Math.sin(Math.PI * t) * .5;
+    leafVertices.push(-blade, -.08 * Math.sin(t * Math.PI), t - .5,
+      0, .08 * Math.sin(t * Math.PI), t - .5,
+      blade, -.08 * Math.sin(t * Math.PI), t - .5);
+    if (section < 4) {
+      const i = section * 3;
+      leafIndices.push(i, i + 3, i + 1, i + 1, i + 3, i + 4,
+        i + 1, i + 4, i + 2, i + 2, i + 4, i + 5);
+    }
+  }
+  const palmLeaf = new THREE.BufferGeometry();
+  palmLeaf.setAttribute("position", new THREE.Float32BufferAttribute(leafVertices, 3));
+  palmLeaf.setIndex(leafIndices);
+  palmLeaf.computeVertexNormals();
+  const leafDirection = new THREE.Vector3(), leafRotation = new THREE.Euler(), leafQuaternion = new THREE.Quaternion();
+  const leafAxis = new THREE.Vector3(0, 0, 1);
   function palm(x, z, height = 8) {
     const lean = 0.5 + random() * 0.8;
     beam(f, bark, [x, 0.3, z], [x + lean, height, z], 0.21, 0.23);
@@ -289,7 +351,25 @@ export function createHarborCity(options = {}) {
           height + Math.sin(u * Math.PI) * 0.9 - u * u * 2,
           z + dz * u * 4,
         ];
-        beam(f, vegetation, p, q, 0.1 + (1 - t) * 0.32, 0.07);
+        beam(f, vegetation, p, q, .045 * (1 - t) + .015, .045);
+      }
+      for (let leaflet = 1; leaflet <= 10; leaflet++) {
+        const t = leaflet / 11;
+        const px = x + lean + dx * t * 4;
+        const py = height + Math.sin(t * Math.PI) * .9 - t * t * 2;
+        const pz = z + dz * t * 4;
+        for (const side of [-1, 1]) {
+          const length = .35 + (1 - t) * 1.08;
+          const ex = px + (dz * side * .88 + dx * .35) * length;
+          const ey = py - .18 - t * .32;
+          const ez = pz + (-dx * side * .88 + dz * .35) * length;
+          leafDirection.set(ex - px, ey - py, ez - pz);
+          const distance = leafDirection.length();
+          leafQuaternion.setFromUnitVectors(leafAxis, leafDirection.normalize());
+          leafRotation.setFromQuaternion(leafQuaternion);
+          f.add(palmLeaf, vegetation, (px + ex) * .5, (py + ey) * .5, (pz + ez) * .5,
+            .16 + (1 - t) * .14, 1, distance, leafRotation.x, leafRotation.y, leafRotation.z);
+        }
       }
     }
   }
@@ -354,7 +434,7 @@ export function createHarborCity(options = {}) {
         rz,
       );
     }
-    add(oneHull, boatWhite, 0, 0.75, 0, width, 2.4, length);
+    add(oneHull, hullPaints[index % 7 < 3 ? 0 : 1 + index % 3], 0, 0.75, 0, width, 2.4, length);
     add("box", teak, 0, 0.77, length * 0.02, width * 0.78, 0.1, length * 0.67);
     add(oneDeck, boatWhite, 0, 0.84, 0, width * 0.94, 1, length * 0.96);
     add(oneDeck, teak, 0, 0.85, 0, width * 0.77, 1, length * 0.82);
@@ -380,7 +460,7 @@ export function createHarborCity(options = {}) {
     );
     add(
       "box",
-      boatWhite,
+      index % 4 === 0 ? glass : boatWhite,
       0,
       1.91,
       length * 0.05,
@@ -498,45 +578,41 @@ export function createHarborCity(options = {}) {
   for (let pier = 0; pier < 24; pier++) {
     const z = 195 - pier * 34 + (random() - 0.5) * 3,
       length = 108 + random() * 43;
-    f.add("box", teak, 12 + length * 0.5, 0.15, z, length, 0.45, 2.4);
-    f.add(
-      "box",
-      cornice,
-      12 + length * 0.5,
-      0.33,
-      z - 1.25,
-      length,
-      0.14,
-      0.13,
-    );
-    f.add(
-      "box",
-      cornice,
-      12 + length * 0.5,
-      0.33,
-      z + 1.25,
-      length,
-      0.14,
-      0.13,
-    );
+    const mooring = rand(8191 + pier * 2311);
+    const yaw = .035 * Math.sin(pier * .2) + (mooring() - .5) * .006;
+    const c = Math.cos(yaw), s = Math.sin(yaw);
+    const stagger = (pier % 3 - 1) * 2.1;
+    const point = (lx, lz) => [12 + lx * c + lz * s, z - lx * s + lz * c];
+    const pierPart = (material, lx, y, lz, w, h, d) => {
+      const [px, pz] = point(lx, lz);
+      f.add("box", material, px, y, pz, w, h, d, 0, yaw);
+    };
+    pierPart(teak, length * .5, .15, 0, length, .45, 2.4);
+    for (const side of [-1, 1])
+      pierPart(cornice, length * .5, .33, side * 1.25, length, .14, .13);
     for (let berth = 0; berth < 14; berth++) {
       const x = 20 + berth * 9.5;
       if (x > length + 8) continue;
-      if (berth % 2 === 0) lamp(x, z, 2.1, true);
+      if (berth % 2 === 0) {
+        const [px, pz] = point(x - 12, 0);
+        lamp(px, pz, 2.1, true);
+      }
       for (const side of [-1, 1]) {
         if (random() < 0.1) continue;
-        const boatLength = 9 + random() * 6.5;
+        const boatLength = 8.5 + random() * 5.8;
         const boatWidth = boatLength * 0.25 + random() * 0.5;
-        yacht(
-          x + (random() - 0.5) * 1.8,
-          z + side * (2 + boatLength * 0.5),
-          boatLength,
-          boatWidth,
-          (side < 0 ? 0 : Math.PI) + (random() - 0.5) * 0.08,
-          boatIndex++,
-        );
+        // Keep the original scene random stream intact; independent berth
+        // variation cannot move the citadel, lanterns or flight landmarks.
+        const originalJitter = (random() - .5) * 1.8;
+        const originalYaw = (random() - .5) * .08;
+        const localX = x - 12 + originalJitter + stagger + (mooring() - .5) * 1.5;
+        const localZ = side * (2 + boatLength * .5 + mooring() * .55);
+        const [px, pz] = point(localX, localZ);
+        yacht(px, pz, boatLength, boatWidth,
+          (side < 0 ? 0 : Math.PI) + yaw + originalYaw + (mooring() - .5) * .19,
+          boatIndex++);
         if (berth % 3 === 0)
-          f.add("box", teak, x + 4.4, 0.1, z + side * 5.1, 0.65, 0.3, 8);
+          pierPart(teak, x - 12 + 4.4, .1, side * 5.1, .65, .3, 8);
       }
     }
   }
@@ -809,22 +885,22 @@ export function createHarborCity(options = {}) {
   const gullWhite = new THREE.MeshStandardMaterial({
     color: "#f4f4ee",
     emissive: "#d9e6f1",
-    emissiveIntensity: 0.4,
-    roughness: 0.85,
+    emissiveIntensity: 0.12,
+    roughness: 0.72,
     side: THREE.DoubleSide,
   });
   const gullBody = new THREE.Mesh(
     new THREE.SphereGeometry(0.5, 16, 12),
     gullWhite,
   );
-  gullBody.scale.set(0.35, 0.42, 1.05);
+  gullBody.scale.set(0.62, 0.64, 1.6);
   gull.add(gullBody);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 9), gullWhite);
-  head.position.set(0, 0.13, -0.49);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 16, 12), gullWhite);
+  head.position.set(0, 0.2, -0.7);
   gull.add(head);
-  const beak = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.25, 7), cornice);
+  const beak = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.3, 10), cornice);
   beak.rotation.x = -Math.PI / 2;
-  beak.position.set(0, 0.12, -0.69);
+  beak.position.set(0, 0.17, -0.96);
   gull.add(beak);
 
   // Cambered surfaces remain readable from the almost level camera. The outer
@@ -837,19 +913,21 @@ export function createHarborCity(options = {}) {
   for (let span = 0; span <= spans; span++) {
     const t = span / spans;
     const leading = -0.22 + Math.pow(t, 1.8) * 0.6;
-    const chord = 0.48 + Math.sin(t * Math.PI) * 0.46 - t * 0.33;
+    const chord = 0.7 + Math.sin(t * Math.PI) * 0.5 - t * 0.60;
     const primaries =
       t > 0.55 ? Math.pow(Math.sin((t - 0.55) * Math.PI * 12), 2) * 0.19 : 0;
     for (let section = 0; section <= chords; section++) {
       const v = section / chords;
-      const arch = Math.sin(t * Math.PI) * 0.94 - t * t * 0.13;
+      const arch = Math.sin(t * Math.PI) * 0.27 - t * t * 0.16;
       const camber = Math.sin(v * Math.PI) * 0.15 * (1 - t * 0.6);
       wingPositions.push(
         t * 2.6,
         arch + camber,
         leading + v * (chord + primaries),
       );
-      const edge = 0.96 - Math.pow(v, 7) * 0.19 - (t > 0.94 ? 0.08 : 0);
+      const primary = Math.max(0, (t - .72) / .28);
+      const featherRidge = Math.sin((t * 17 + v * .3) * Math.PI) ** 2 * .045;
+      const edge = .92 - Math.pow(v, 5) * .14 - primary * .37 - featherRidge;
       wingColors.push(edge, edge, Math.min(1, edge + 0.025));
       if (span < spans && section < chords) {
         const i = span * (chords + 1) + section,
@@ -871,6 +949,10 @@ export function createHarborCity(options = {}) {
   wingGeometry.computeVertexNormals();
   const wingMaterial = gullWhite.clone();
   wingMaterial.vertexColors = true;
+  const featherGeometry = new THREE.SphereGeometry(.5, 8, 5);
+  const featherMaterial = gullWhite.clone();
+  featherMaterial.color.set("#64717c");
+  const featherTransform = new THREE.Object3D();
   const wings = [];
   for (const side of [-1, 1]) {
     const wing = new THREE.Group();
@@ -880,6 +962,18 @@ export function createHarborCity(options = {}) {
     const mesh = new THREE.Mesh(wingGeometry, wingMaterial);
     mesh.scale.x = side;
     wing.add(mesh);
+    const primaries = new THREE.InstancedMesh(featherGeometry, featherMaterial, 7);
+    for (let feather = 0; feather < 7; feather++) {
+      const t = .73 + feather * .038;
+      featherTransform.position.set(side * t * 2.6, .27 * Math.sin(t * Math.PI) - t * t * .16,
+        -.22 + t ** 1.8 * .6 + .35);
+      featherTransform.rotation.set(.06, side * (.12 + feather * .065), 0);
+      featherTransform.scale.set(.105, .035, .63 - feather * .045);
+      featherTransform.updateMatrix();
+      primaries.setMatrixAt(feather, featherTransform.matrix);
+    }
+    primaries.computeBoundingSphere();
+    wing.add(primaries);
   }
   const tailShape = new THREE.Shape();
   tailShape.moveTo(-0.12, 0);
@@ -894,7 +988,7 @@ export function createHarborCity(options = {}) {
   tail.rotation.x = Math.PI / 2;
   tail.position.set(0, -0.04, 0.35);
   gull.add(tail);
-  gull.rotation.x = 0.28;
+  gull.rotation.set(.08, .3, -.28);
   gull.scale.setScalar(1.8);
   group.add(gull);
   b.finish();
@@ -909,16 +1003,19 @@ export function createHarborCity(options = {}) {
     groundHeight: () => 0,
     setQuality(quality) {
       water.setQuality(quality);
+      closeGlass?.setQuality(quality);
       fireworks.setQuality(quality);
     },
     dispose() {
       water.dispose();
+      closeGlass?.dispose();
       facades.dispose();
       fireworks.dispose();
       poolTexture.dispose();
     },
     update(time, dt, player) {
       water.update(time);
+      closeGlass?.update(player);
       fireworks.update(time, dt, player);
       lanternGroup.position.y = Math.sin(time * 0.17) * 0.7;
       if (player) {
@@ -927,12 +1024,13 @@ export function createHarborCity(options = {}) {
           player.y + 5.2 + Math.sin(time * 0.61) * 0.45,
           player.z - 31,
         );
-        gull.rotation.y = Math.sin(time * 0.23) * 0.12;
+        gull.rotation.y = .3 + Math.sin(time * .23) * .16;
+        gull.rotation.z = -.28 + Math.sin(time * .34) * .12;
       }
-      const flap = Math.sin(time * 2.3) * 0.1;
+      const flap = Math.sin(time * 2.3) * 0.16;
       wings[0].rotation.z = -flap;
       wings[1].rotation.z = flap;
-      gull.rotation.x = 0.28 + Math.sin(time * 0.4) * 0.035;
+      gull.rotation.x = .08 + Math.sin(time * .4) * .045;
     },
   };
 }

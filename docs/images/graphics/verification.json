@@ -1,0 +1,362 @@
+{
+  "description": "Selected actual WebGL evidence for the graphics detail pass; rendered from the working tree committed with this report. Source footage is not distributed.",
+  "functionalChecks": 48,
+  "realRenderRevisits": [
+    "coast",
+    "city",
+    "race",
+    "coast",
+    "city"
+  ],
+  "hardwarePerformanceMeasured": false,
+  "captures": [
+    {
+      "id": "meadow-0-000",
+      "sourceSeconds": 0,
+      "quality": "high",
+      "viewport": {
+        "width": 800,
+        "height": 450
+      },
+      "softwareRenderer": true,
+      "compatibilityRendering": false,
+      "assetsReady": true,
+      "assetErrors": [],
+      "drawCalls": 621,
+      "trianglesAcrossPasses": 10425693,
+      "renderingFeatures": {
+        "backend": "WebGL2",
+        "pixelRatio": 1.25,
+        "threeRevision": "188",
+        "cascadedShadows": true,
+        "shadowCascades": 2,
+        "shadowResolution": 2048,
+        "shadowDistance": 160,
+        "ambientOcclusion": "N8AO 2.1.2",
+        "aoSamples": 32,
+        "aoResolution": "half",
+        "temporalAccumulation": false,
+        "antialiasing": "SMAA",
+        "bloom": true
+      },
+      "camera": {
+        "mode": "cinematic",
+        "position": [
+          0,
+          5.6,
+          93.7
+        ],
+        "target": [
+          0,
+          2,
+          72
+        ],
+        "fov": 54,
+        "quaternion": [
+          -0.08210810707612287,
+          0,
+          0,
+          0.9966234287595169
+        ],
+        "riderQuaternion": [
+          0,
+          0,
+          0,
+          1
+        ]
+      },
+      "handGripError": 4.815806157173893e-10,
+      "browserErrors": []
+    },
+    {
+      "id": "coast-10-000",
+      "sourceSeconds": 64,
+      "quality": "high",
+      "viewport": {
+        "width": 800,
+        "height": 450
+      },
+      "softwareRenderer": true,
+      "compatibilityRendering": false,
+      "assetsReady": true,
+      "assetErrors": [],
+      "drawCalls": 238,
+      "trianglesAcrossPasses": 874510,
+      "renderingFeatures": {
+        "backend": "WebGL2",
+        "pixelRatio": 1.25,
+        "threeRevision": "188",
+        "cascadedShadows": true,
+        "shadowCascades": 2,
+        "shadowResolution": 2048,
+        "shadowDistance": 160,
+        "ambientOcclusion": "N8AO 2.1.2",
+        "aoSamples": 32,
+        "aoResolution": "half",
+        "temporalAccumulation": false,
+        "antialiasing": "SMAA",
+        "bloom": true
+      },
+      "camera": {
+        "mode": "cinematic",
+        "position": [
+          -47.7,
+          28.25,
+          -20.5
+        ],
+        "target": [
+          -47.7,
+          -1.5,
+          -51.4
+        ],
+        "fov": 62.6,
+        "quaternion": [
+          -0.37349555632359355,
+          0.01756722838839019,
+          0.0435748368375311,
+          0.926441415032738
+        ],
+        "riderQuaternion": [
+          -0.2181985798756408,
+          -0.0372588783411272,
+          0.13439559887297517,
+          0.9658876636175602
+        ]
+      },
+      "handGripError": 6.519092913871325e-08,
+      "browserErrors": []
+    },
+    {
+      "id": "coast-16-000",
+      "sourceSeconds": 70,
+      "quality": "high",
+      "viewport": {
+        "width": 800,
+        "height": 450
+      },
+      "softwareRenderer": true,
+      "compatibilityRendering": false,
+      "assetsReady": true,
+      "assetErrors": [],
+      "drawCalls": 292,
+      "trianglesAcrossPasses": 889454,
+      "renderingFeatures": {
+        "backend": "WebGL2",
+        "pixelRatio": 1.25,
+        "threeRevision": "188",
+        "cascadedShadows": true,
+        "shadowCascades": 2,
+        "shadowResolution": 2048,
+        "shadowDistance": 160,
+        "ambientOcclusion": "N8AO 2.1.2",
+        "aoSamples": 32,
+        "aoResolution": "half",
+        "temporalAccumulation": false,
+        "antialiasing": "SMAA",
+        "bloom": true
+      },
+      "camera": {
+        "mode": "cinematic",
+        "position": [
+          16.6,
+          9.8,
+          -84.75
+        ],
+        "target": [
+          16.4,
+          6.55,
+          -131.75
+        ],
+        "fov": 64,
+        "quaternion": [
+          -0.034577676878141915,
+          5.3057061450618916e-05,
+          -0.05985485065325116,
+          0.9976080283858665
+        ],
+        "riderQuaternion": [
+          -0.023545932378623926,
+          0.18738535503119272,
+          -0.12243111619641013,
+          0.9743423112926771
+        ]
+      },
+      "handGripError": 2.6091927978994036e-08,
+      "browserErrors": []
+    },
+    {
+      "id": "city-11-000",
+      "sourceSeconds": 127,
+      "quality": "high",
+      "viewport": {
+        "width": 800,
+        "height": 450
+      },
+      "softwareRenderer": true,
+      "compatibilityRendering": false,
+      "assetsReady": true,
+      "assetErrors": [],
+      "drawCalls": 315,
+      "trianglesAcrossPasses": 3790211,
+      "renderingFeatures": {
+        "backend": "WebGL2",
+        "pixelRatio": 1.25,
+        "threeRevision": "188",
+        "cascadedShadows": true,
+        "shadowCascades": 2,
+        "shadowResolution": 2048,
+        "shadowDistance": 160,
+        "ambientOcclusion": "N8AO 2.1.2",
+        "aoSamples": 32,
+        "aoResolution": "half",
+        "temporalAccumulation": false,
+        "antialiasing": "SMAA",
+        "bloom": true
+      },
+      "camera": {
+        "mode": "cinematic",
+        "position": [
+          35.4,
+          50.21,
+          -55.019999999999996
+        ],
+        "target": [
+          36.02,
+          48.82,
+          -95
+        ],
+        "fov": 59,
+        "quaternion": [
+          -0.017506201875247585,
+          -0.007446804915782664,
+          0.01736125868338994,
+          0.9996682773247223
+        ],
+        "riderQuaternion": [
+          0.01821287690884928,
+          -0.03594103766284459,
+          0.049239634920264494,
+          0.9979739431865645
+        ]
+      },
+      "handGripError": 3.66288649308997e-09,
+      "browserErrors": []
+    },
+    {
+      "id": "city-17-000",
+      "sourceSeconds": 133,
+      "quality": "high",
+      "viewport": {
+        "width": 800,
+        "height": 450
+      },
+      "softwareRenderer": true,
+      "compatibilityRendering": false,
+      "assetsReady": true,
+      "assetErrors": [],
+      "drawCalls": 414,
+      "trianglesAcrossPasses": 5393824,
+      "renderingFeatures": {
+        "backend": "WebGL2",
+        "pixelRatio": 1.25,
+        "threeRevision": "188",
+        "cascadedShadows": true,
+        "shadowCascades": 2,
+        "shadowResolution": 2048,
+        "shadowDistance": 160,
+        "ambientOcclusion": "N8AO 2.1.2",
+        "aoSamples": 32,
+        "aoResolution": "half",
+        "temporalAccumulation": false,
+        "antialiasing": "SMAA",
+        "bloom": true
+      },
+      "camera": {
+        "mode": "cinematic",
+        "position": [
+          -13.138057706332974,
+          26.428762519915615,
+          -149.86475741392002
+        ],
+        "target": [
+          -18.565854874450867,
+          24.991119262241558,
+          -191.3
+        ],
+        "fov": 60,
+        "quaternion": [
+          -0.018355680618800052,
+          0.06474296733112204,
+          -0.0173048450365326,
+          0.9975830589522074
+        ],
+        "riderQuaternion": [
+          -0.023145680461856194,
+          -0.06484751769267727,
+          -0.05412344255542589,
+          0.9961574824750378
+        ]
+      },
+      "handGripError": 1.3600021180238916e-08,
+      "browserErrors": []
+    },
+    {
+      "id": "city-11-000",
+      "sourceSeconds": 127,
+      "quality": "low",
+      "viewport": {
+        "width": 800,
+        "height": 450
+      },
+      "softwareRenderer": true,
+      "compatibilityRendering": true,
+      "assetsReady": true,
+      "assetErrors": [],
+      "drawCalls": 195,
+      "trianglesAcrossPasses": 3229719,
+      "renderingFeatures": {
+        "backend": "WebGL2",
+        "pixelRatio": 0.75,
+        "threeRevision": "188",
+        "cascadedShadows": false,
+        "shadowCascades": 0,
+        "shadowResolution": 0,
+        "shadowDistance": 0,
+        "ambientOcclusion": "off",
+        "aoSamples": 0,
+        "aoResolution": "off",
+        "temporalAccumulation": false,
+        "antialiasing": "MSAA",
+        "bloom": false
+      },
+      "camera": {
+        "mode": "cinematic",
+        "position": [
+          35.4,
+          50.21,
+          -55.019999999999996
+        ],
+        "target": [
+          36.02,
+          48.82,
+          -95
+        ],
+        "fov": 59,
+        "quaternion": [
+          -0.017506201875247585,
+          -0.007446804915782664,
+          0.01736125868338994,
+          0.9996682773247223
+        ],
+        "riderQuaternion": [
+          0.01821287690884928,
+          -0.03594103766284459,
+          0.049239634920264494,
+          0.9979739431865645
+        ]
+      },
+      "handGripError": 3.66288649308997e-09,
+      "browserErrors": []
+    }
+  ]
+}

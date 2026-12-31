@@ -75,7 +75,6 @@ export function createStorm(options = {}) {
 
   function setQuality(level = "balanced") {
     let next = QUALITY[level] ? level : "balanced";
-    if (options.softwareRenderer && next === "high") next = "balanced";
     if (next === currentQuality) return;
     currentQuality = next;
     const preset = QUALITY[next];

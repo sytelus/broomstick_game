@@ -3,7 +3,8 @@ import { Reflector } from "three/addons/objects/Reflector.js";
 import { getOceanNormals } from "./chapter-utils.js";
 
 // One bounded capture for the harbor. Displaced sampling and anisotropic blur
-// turn the actual buildings and pier lamps into broken reflection ribbons.
+// turn actual buildings, night clouds and pier lamps into reflection ribbons.
+// Keep the sky dome in this capture: removing it left a flat, almost black sea.
 const shader = {
   uniforms: {
     color: { value: new THREE.Color("#0c1832") },
@@ -43,7 +44,7 @@ const shader = {
       reflection += texture2D(tDiffuse,uv+vec2(0.,blur.y*2.)).rgb*.15;
       reflection += texture2D(tDiffuse,uv-vec2(0.,blur.y*2.)).rgb*.15;
       reflection /= 1. + reflection * .28;
-      float fresnel = .22 + .55*pow(1.-max(dot(normal,eye),0.),3.);
+      float fresnel = .28 + .58*pow(1.-max(dot(normal,eye),0.),3.);
       vec3 result = mix(color*(.85+broad.b*.35),reflection,fresnel);
       vec3 moon = normalize(vec3(.40,.33,-.85));
       float glitter = pow(max(0.,dot(reflect(-moon,normal),eye)),130.);
@@ -89,7 +90,6 @@ export function createHarborWater({
         object.visible &&
         object !== mesh &&
         (object.isReflector ||
-          object.renderOrder < 0 ||
           object.name === "Distant stars" ||
           object.name === "Moon" ||
           object.userData.excludeFromReflection)
@@ -114,7 +114,7 @@ export function createHarborWater({
   let resolution = 512;
   function setQuality(next) {
     const size =
-      next === "high" && !softwareRenderer ? 768 : next === "low" ? 256 : 512;
+      next === "high" ? 768 : next === "low" ? 256 : 512;
     if (size !== resolution) {
       mesh.getRenderTarget().setSize(size, size);
       mesh.material.uniforms.texel.value.set(1 / size, 1 / size);

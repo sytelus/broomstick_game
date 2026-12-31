@@ -31,20 +31,20 @@ export function createTrailSurface(groundHeight) {
         float irregular = sin(vTrailPosition.y * 2.7 + laneX * 7.1) * .07
           + sin(vTrailPosition.y * .53 + laneX * 13.) * .1;
         float mineral = dot(diffuseColor.rgb, vec3(.2126, .7152, .0722));
-        vec3 earth = vec3(.105, .076, .045) + mineral * vec3(1.17, 1.03, .78);
+        vec3 earth = vec3(.14, .095, .052) + mineral * vec3(1.3, 1.11, .84);
         float rut = exp(-pow((abs(laneX) - 1.04) / .28, 2.));
         earth *= 1. - rut * .18;
-        float spine = (1. - smoothstep(.16, .42, abs(laneX) + irregular))
+        float spine = (1. - smoothstep(.21, .5, abs(laneX) + irregular))
           * smoothstep(-.65, .3, sin(vTrailPosition.y * .35));
-        float edge = smoothstep(1.63, 2.12, abs(laneX) + irregular);
+        float edge = smoothstep(1.8, 2.4, abs(laneX) + irregular);
         vec3 turf = texture2D(uTrailGrass, vTrailPosition * .45).rgb;
         float turfDetail = dot(turf, vec3(.2126, .7152, .0722));
         turf = vec3(.018, .038, .012) + turfDetail * vec3(.5, .65, .3);
         diffuseColor.rgb = mix(earth, turf, max(spine, edge));
       `);
   };
-  material.customProgramCacheKey = () => "rutted-turf-trail-v1";
-  const geometry = new THREE.PlaneGeometry(4.25, 410, 32, 410);
+  material.customProgramCacheKey = () => "rutted-turf-trail-v2";
+  const geometry = new THREE.PlaneGeometry(4.8, 410, 32, 410);
   geometry.rotateX(-Math.PI / 2);
   const positions = geometry.attributes.position;
   const uvs = geometry.attributes.uv;
@@ -64,9 +64,9 @@ export function createTrailSurface(groundHeight) {
   group.add(trail);
 
   const water = new THREE.MeshPhysicalMaterial({
-    color: "#667778", roughness: .12, metalness: 0,
+    color: "#646b66", roughness: .18, metalness: 0,
     clearcoat: 1, clearcoatRoughness: .07,
-    transparent: true, opacity: .62, depthWrite: false,
+    transparent: true, opacity: .48, depthWrite: false,
     polygonOffset: true, polygonOffsetFactor: -1,
   });
   const random = seededRandom(680317);

@@ -86,8 +86,6 @@ export function createCloudSea({
   let currentQuality;
   function setQuality(nextQuality = "balanced") {
     currentQuality = QUALITY[nextQuality] ? nextQuality : "balanced";
-    if (softwareRenderer && currentQuality === "high")
-      currentQuality = "balanced";
     const preset = QUALITY[currentQuality];
     uniforms.uSteps.value = preset.steps;
     uniforms.uLightSamples.value = preset.lightSamples;

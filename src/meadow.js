@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { createPasture } from "./pasture.js";
 import { createTrailSurface } from "./trail-surface.js";
 import { createModelTreeField } from "./model-assets.js";
@@ -180,8 +181,8 @@ export function createMeadow(options = {}) {
   // Small, distinct blooms sit on bending stems instead of forming a flat carpet.
   function flowerGeo(type) {
     const pieces = [];
-    const height = type === 0 ? 0.82 : type === 1 ? 0.61 : 0.52;
-    const petalColor = ["#d93828", "#fff9e3", "#e9bf37"][type];
+    const height = type === 0 ? 1.02 : type === 1 ? .78 : .59;
+    const petalColor = ["#e93e24", "#fffbed", "#f0c12f"][type];
     for (let segment = 0; segment < 3; segment++) {
       const stem = new THREE.CylinderGeometry(
         0.004,
@@ -225,28 +226,28 @@ export function createMeadow(options = {}) {
       leafGeo.computeVertexNormals();
       pieces.push({ geometry: leafGeo, color: "#58723d" });
     }
-    const petalCount = [5, 11, 5][type];
-    const outerRadius = [0.13, 0.075, 0.064][type];
-    const innerRadius = [0.021, 0.019, 0.012][type];
-    const width = [0.15, 0.025, 0.052][type];
+    const petalCount = [4, 13, 5][type];
+    const outerRadius = [.205, .112, .08][type];
+    const innerRadius = [.025, .022, .014][type];
+    const width = [.29, .032, .066][type];
     for (let petal = 0; petal < petalCount; petal++) {
       const angle = (petal / petalCount) * Math.PI * 2;
       const geometry = new THREE.PlaneGeometry(
         width,
         outerRadius - innerRadius,
-        2,
-        2,
+        4,
+        4,
       );
       const positions = geometry.attributes.position;
       for (let vertex = 0; vertex < positions.count; vertex++) {
         const progress =
           positions.getY(vertex) / (outerRadius - innerRadius) + 0.5;
-        const edge = Math.sin((progress * 0.83 + 0.09) * Math.PI);
+        const edge = Math.pow(Math.sin((progress * .83 + .09) * Math.PI), type === 0 ? .45 : .7);
         const x = positions.getX(vertex) * edge;
         const y =
           height +
-          (type === 0 ? 0.042 : 0.009) * progress * progress +
-          Math.abs(x) * 0.16;
+          (type === 0 ? .064 : .014) * progress * progress +
+          Math.abs(x) * .18 + Math.sin(x * 43 + petal * 1.7) * .009 * progress;
         positions.setXYZ(
           vertex,
           x,
@@ -257,20 +258,24 @@ export function createMeadow(options = {}) {
       geometry.rotateY(angle);
       geometry.translate(0.02, 0, 0);
       geometry.computeVertexNormals();
-      pieces.push({ geometry, color: petalColor });
+      pieces.push({ geometry, color: petalColor, petal: true });
     }
-    const center = new THREE.SphereGeometry(type === 0 ? 0.022 : 0.018, 6, 3);
+    const center = new THREE.SphereGeometry(type === 0 ? .031 : .022, 10, 5);
     center.scale(1, 0.45, 1);
     center.translate(0.02, height + 0.008, 0);
     pieces.push({
       geometry: center,
       color: type === 0 ? "#3b332b" : "#b99232",
     });
-    for (const { geometry, color } of pieces) {
+    for (const { geometry, color, petal } of pieces) {
       const c = new THREE.Color(color);
       const colors = new Float32Array(geometry.attributes.position.count * 3);
-      for (let index = 0; index < colors.length; index += 3)
-        colors.set([c.r, c.g, c.b], index);
+      for (let index = 0; index < colors.length; index += 3) {
+        const vertex = index / 3;
+        const distance = Math.hypot(geometry.attributes.position.getX(vertex) - .02, geometry.attributes.position.getZ(vertex));
+        const shade = petal ? .72 + .28 * Math.min(1, distance / outerRadius) : 1;
+        colors.set([c.r * shade, c.g * shade, c.b * shade], index);
+      }
       geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
     }
     return mergeGeometries(pieces.map(({ geometry }) => geometry));
@@ -278,12 +283,13 @@ export function createMeadow(options = {}) {
   const flowerMaterial = mat("#ffffff", {
     vertexColors: true,
     side: THREE.DoubleSide,
-    envMapIntensity: 0.5,
+    envMapIntensity: .65,
+    emissive: "#4f3c25", emissiveIntensity: .025,
   });
   addVegetationWind(flowerMaterial, flowerWind, 0.032, true);
   for (let type = 0; type < 3; type++) {
     const blooms = [];
-    const count = [1000, 2200, 2600][type];
+    const count = [1250, 2200, 2600][type];
     let patchX = 0,
       patchZ = 0;
     for (let index = 0; index < count; index++) {
@@ -293,12 +299,12 @@ export function createMeadow(options = {}) {
         patchZ = close ? range(30, 120) : range(-230, 135);
         patchX =
           (random() < 0.5 ? -1 : 1) *
-          (2.15 + Math.pow(random(), 1.7) * (close ? 12 : 31));
+          (2.35 + Math.pow(random(), 1.7) * (close ? 12 : 31));
       }
       const z = patchZ + range(-0.7, 0.7);
       const x = patchX + range(-0.5, 0.5);
       if (
-        Math.abs(x) < 1.85 ||
+        Math.abs(x) < 2.08 ||
         (Math.abs(x + 7.5) < 4.8 && Math.abs(z - 52) < 4.4)
       )
         continue;
@@ -309,9 +315,9 @@ export function createMeadow(options = {}) {
         x,
         y: terrainY(x, z),
         z,
-        sx: range(0.75, 1.15),
-        sy: range(0.72, 1.32),
-        sz: range(0.75, 1.15),
+        sx: range(.8, 1.3),
+        sy: range(.8, 1.22),
+        sz: range(.8, 1.3),
         rx: range(-0.09, 0.09),
         rz: range(-0.09, 0.09),
         ry: random() * Math.PI * 2,
@@ -331,9 +337,9 @@ export function createMeadow(options = {}) {
       x: x + Math.sin(z * 0.024) * 0.35,
       y: terrainY(x, z) + 0.035,
       z,
-      sx: range(0.018, 0.085),
-      sy: range(0.01, 0.035),
-      sz: range(0.025, 0.1),
+      sx: range(.03, .12),
+      sy: range(.015, .05),
+      sz: range(.035, .14),
       ry: random() * Math.PI * 2,
       color: new THREE.Color().setHSL(0.1, range(0.05, 0.15), range(0.25, 0.47)),
     });
@@ -342,17 +348,18 @@ export function createMeadow(options = {}) {
 
   const posts = [],
     rails = [],
-    wires = [];
+    wires = [],
+    nails = [];
   for (const side of [-1, 1])
     for (let z = -225; z < 135; z += 3.4) {
       const x = side * 5.1 + Math.sin(z * 0.024) * 0.35;
       const y = terrainY(x, z);
       posts.push({
         x,
-        y: y + 0.73,
+        y: y + .83,
         z,
         sx: range(0.19, 0.25),
-        sy: range(1.45, 1.68),
+        sy: range(1.66, 1.91),
         sz: range(0.18, 0.24),
         rz: range(-0.085, 0.085),
         rx: range(-0.045, 0.045),
@@ -369,6 +376,10 @@ export function createMeadow(options = {}) {
           ry: range(-0.012, 0.012),
           rx: range(-0.015, 0.015),
         });
+      for (const height of [.47, 1.02]) nails.push({
+        x: x - side * .135, y: y + height, z,
+        sx: .024, sy: .014, sz: .024, rz: Math.PI / 2,
+      });
       for (let step = 0; step < 5; step++)
         wires.push({
           x,
@@ -379,8 +390,24 @@ export function createMeadow(options = {}) {
           sz: 0.009,
         });
     }
-  instances(new THREE.BoxGeometry(1, 1, 1), darkwood, posts, true);
-  instances(new THREE.BoxGeometry(1, 1, 1), wood, rails, true);
+  const postGeometry = new RoundedBoxGeometry(1, 1, 1, 2, .065);
+  const pp = postGeometry.attributes.position;
+  for (let i = 0; i < pp.count; i++) {
+    const x = pp.getX(i), y = pp.getY(i), z = pp.getZ(i);
+    const twist = Math.sin(y * 8 + z * 2) * .018;
+    pp.setXYZ(i, x + twist, y > .45 ? y - .025 * Math.sin(x * 8 + z * 5) : y, z + Math.sin(y * 5 + x * 2) * .014);
+  }
+  postGeometry.computeVertexNormals();
+  const railGeometry = new RoundedBoxGeometry(1, 1, 1, 2, .07);
+  const rp = railGeometry.attributes.position;
+  for (let i = 0; i < rp.count; i++) {
+    const z = rp.getZ(i);
+    rp.setY(i, rp.getY(i) - Math.cos(z * Math.PI) * .13 + Math.sin(z * 8) * .035);
+  }
+  railGeometry.computeVertexNormals();
+  instances(postGeometry, darkwood, posts, true);
+  instances(railGeometry, wood, rails, true);
+  instances(new THREE.CylinderGeometry(1, 1, 1, 8), mat("#4e4738", { metalness: .55, roughness: .6 }), nails);
   instances(new THREE.BoxGeometry(1, 1, 1), mat("#697162"), wires);
 
   // A stone-and-plaster cottage with shutters, rafters and individually patterned roof tiles.
@@ -403,6 +430,15 @@ export function createMeadow(options = {}) {
   };
   stoneMat.customProgramCacheKey = () => "aged-limestone-plaster";
   const roofTileMaterial = mat("#ffffff", { vertexColors: true });
+  const windowGlass = new THREE.MeshPhysicalMaterial({
+    color: "#8ba99c", roughness: .22, metalness: .18,
+    clearcoat: .8, clearcoatRoughness: .12, envMapIntensity: 1.05,
+  });
+  const windowFrame = mat("#b6bd9e", { map: woodMap });
+  const limestoneTones = ["#c9c8af", "#d1ceb7", "#c5c7ae", "#d8d3ba"].map(color => mat(color, {
+    normalMap: stoneMat.normalMap, roughness: .94,
+    normalScale: new THREE.Vector2(.28, .28),
+  }));
   function cottage(x, z, scale = 1) {
     const house = new THREE.Group();
     house.position.set(x, terrainY(x, z), z);
@@ -410,6 +446,36 @@ export function createMeadow(options = {}) {
     group.add(house);
     box(0, 2.5, 0, 8, 5, 7, stoneMat, house);
     box(0, 0.2, 0, 8.4, 0.4, 7.4, mat("#a1a28d"), house);
+    // The opening cottage has actual irregular limestone joints, not a single
+    // low-resolution checker pasted across the full facade.
+    if (scale > 1) {
+      const courses = limestoneTones.map(() => []);
+      for (let course = 0; course < 10; course++) {
+        const centerY = .27 + course * .46;
+        let left = -3.99 - (course % 2) * .38;
+        while (left < 3.95) {
+          const width = .65 + random() * .43;
+          const centerX = left + width * .5;
+          left += width + .026;
+          if (centerX < -3.85 || centerX > 3.85) continue;
+          const doorway = Math.abs(centerX) < .95 && centerY < 3.2;
+          const window = Math.abs(Math.abs(centerX) - 2.55) < .85 && centerY > 1.8 && centerY < 3.65;
+          if (doorway || window) continue;
+          const stone = new RoundedBoxGeometry(width - .045, .415, .085, 1, .025);
+          const pos = stone.attributes.position;
+          for (let i = 0; i < pos.count; i++) {
+            pos.setZ(i, pos.getZ(i) + Math.sin(pos.getX(i) * 17 + centerX * 3 + course) * .008);
+          }
+          stone.computeVertexNormals();
+          stone.translate(centerX, centerY, 3.52);
+          courses[(course + Math.floor(left * 2 + 10)) % 4].push(stone);
+        }
+      }
+      for (let tone = 0; tone < courses.length; tone++) {
+        mesh(mergeGeometries(courses[tone]), limestoneTones[tone], 0, 0, 0, house);
+        courses[tone].forEach(geometry => geometry.dispose());
+      }
+    }
     // The ridge runs across the facade: the camera sees terracotta, not a blank gable.
     const roofGeo = new THREE.BufferGeometry();
     roofGeo.setAttribute(
@@ -519,31 +585,31 @@ export function createMeadow(options = {}) {
       house,
     );
     for (let xx of [-2.55, 2.55]) {
-      box(xx, 2.8, 3.58, 1.3, 1.6, 0.12, dark, house);
-      box(xx, 2.8, 3.69, 0.05, 1.6, 0.1, cream, house);
-      box(xx, 2.8, 3.69, 1.3, 0.05, 0.1, cream, house);
+      box(xx, 2.8, 3.57, 1.44, 1.75, .17, dark, house);
+      for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
+        const pane = box(xx + sx * .32, 2.8 + sy * .385, 3.675, .59, .71, .035, windowGlass, house);
+        pane.rotation.y = sx * .012;
+      }
+      for (const side of [-1, 1]) {
+        box(xx + side * .68, 2.8, 3.72, .095, 1.8, .18, windowFrame, house);
+        box(xx, 2.8 + side * .84, 3.72, 1.46, .095, .18, windowFrame, house);
+      }
+      box(xx, 2.8, 3.75, .065, 1.6, .13, green, house);
+      box(xx, 2.8, 3.75, 1.3, .065, .13, green, house);
       for (let side of [-1, 1]) {
-        let shutter = box(
-          xx + side * 0.95,
-          2.8,
-          3.65,
-          0.5,
-          1.75,
-          0.12,
-          green,
-          house,
-        );
-        for (let l = 0; l < 6; l++)
-          box(
-            xx + side * 0.95,
-            2.15 + l * 0.25,
-            3.72,
-            0.47,
-            0.035,
-            0.03,
-            mat("#2f5142"),
-            house,
-          );
+        const shutter = new THREE.Group();
+        shutter.position.set(xx + side * .98, 2.8, 3.66);
+        shutter.rotation.y = -side * .14;
+        house.add(shutter);
+        box(0, 0, 0, .51, 1.76, .13, green, shutter);
+        for (let l = 0; l < 8; l++) {
+          const slat = box(0, -.72 + l * .205, .095, .45, .14, .05, mat(l % 3 ? "#5c7c61" : "#6d8667"), shutter);
+          slat.rotation.x = -.16;
+        }
+        for (const y of [-.6, .6]) {
+          box(0, y, .13, .51, .055, .035, dark, shutter);
+          mesh(new THREE.SphereGeometry(.028, 6, 4), mat("#554b35"), -side * .17, y, .158, shutter);
+        }
       }
       box(xx, 1.88, 3.78, 1.7, 0.14, 0.42, wood, house);
     }
@@ -587,7 +653,7 @@ export function createMeadow(options = {}) {
     opacity: 0.5,
     depthWrite: false,
   });
-  for (let i = 0; i < 10; i++) {
+  for (let i = 0; i < 18; i++) {
     let m = new THREE.Sprite(smokeMat.clone());
     group.add(m);
     m.castShadow = false;
@@ -686,16 +752,17 @@ export function createMeadow(options = {}) {
   );
   const haymat = mat("#eee1a4", { map: hayTex });
   for (const [x, z] of [
-    [10, 86],
+    [12.5, 67],
     [17, 49],
-    [-10, 77],
+    [-7.5, 68],
+    [-10, 67],
     [34, -29],
     [-19, -65],
     [11, -130],
     [37, 96],
   ]) {
     const h = mesh(
-      new THREE.CylinderGeometry(1.35, 1.35, 2.4, 16),
+      new THREE.CylinderGeometry(1.32, 1.35, 2.4, 36, 5),
       haymat,
       x,
       terrainY(x, z) + 1.35,
@@ -747,9 +814,10 @@ export function createMeadow(options = {}) {
     lavenderPart(blossom, floret % 3 ? "#8e83a4" : "#b0a2bb");
   }
   const lavenders = [];
-  for (let index = 0; index < 430; index++) {
-    const x = (random() < 0.5 ? -1 : 1) * range(4.2, 17);
-    const z = range(-220, 130);
+  for (let index = 0; index < 750; index++) {
+    const close = index < 450;
+    const x = (random() < .68 ? -1 : 1) * (close ? range(2.8, 6.4) : range(4.2, 17));
+    const z = close ? range(35, 110) : range(-220, 130);
     lavenders.push({
       x,
       y: terrainY(x, z),
@@ -812,17 +880,25 @@ export function createMeadow(options = {}) {
       }),
     ).castShadow = false;
   }
-  const pineParts = [];
-  for (let layer = 0; layer < 4; layer++) {
-    const cone = new THREE.ConeGeometry(
-      0.25 - layer * 0.043,
-      0.49 - layer * 0.045,
-      7,
-    );
-    cone.translate(0, 0.32 + layer * 0.17, 0);
-    pineParts.push(cone);
+  // Far conifers need a broken branch silhouette rather than four perfectly
+  // stacked cones. One reusable silhouette still keeps the distant forest cheap.
+  const pineCrown = new THREE.CylinderGeometry(.001, .35, .94, 13, 23);
+  const crownVertices = pineCrown.attributes.position;
+  for (let i = 0; i < crownVertices.count; i++) {
+    const y = crownVertices.getY(i) + .47;
+    const t = THREE.MathUtils.clamp(y / .94, 0, 1);
+    const angle = Math.atan2(crownVertices.getZ(i), crownVertices.getX(i));
+    const tier = .66 + .34 * Math.pow(.5 + .5 * Math.sin(t * 68), .7);
+    const spray = .9 + .1 * Math.sin(angle * 5 + t * 17) + .06 * Math.cos(angle * 9 - t * 31);
+    const radius = .35 * Math.pow(1 - t, .72) * tier * spray;
+    crownVertices.setXYZ(i, Math.cos(angle) * radius, .12 + y,
+      Math.sin(angle) * radius);
   }
-  const pineGeometry = mergeGeometries(pineParts);
+  pineCrown.computeVertexNormals();
+  const pineTrunk = new THREE.CylinderGeometry(.016, .027, .4, 7);
+  pineTrunk.translate(0, .2, 0);
+  const pineGeometry = mergeGeometries([pineCrown, pineTrunk]);
+
   const pines = [];
   for (let index = 0; index < 1050; index++) {
     const x = range(-240, 290);
@@ -846,7 +922,7 @@ export function createMeadow(options = {}) {
   instanceField(
     group,
     pineGeometry,
-    new THREE.MeshBasicMaterial({ color: "#b4ced0", fog: false }),
+    new THREE.MeshStandardMaterial({ color: "#c9d8bd", roughness: 1, envMapIntensity: .7 }),
     pines,
     { cellLength: 150, name: "Distant pine forest" },
   );
@@ -897,7 +973,7 @@ export function createMeadow(options = {}) {
       m.position.y += life * 7.5;
       m.scale.setScalar(0.42 + life * 1.8 + Math.sin(i * 2.4) * 0.12);
       m.material.opacity =
-        (0.6 + Math.sin(i * 2.7) * 0.2) * Math.sin(Math.PI * life);
+        (.76 + Math.sin(i * 2.7) * .12) * Math.sin(Math.PI * life);
     });
     clothes.forEach((m, i) => {
       let p = m.geometry.attributes.position,

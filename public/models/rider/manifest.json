@@ -8,18 +8,18 @@
   "files": [
     {
       "file": "courier.glb",
-      "bytes": 1724592,
-      "sha256": "f8b45e3e5afcc758b3dd921243387232fe949b20ccaa0e4671b861ec6d00529e"
+      "bytes": 1939092,
+      "sha256": "24ec773dabae1f705e97da6703394f217113c34454e165e2ae2b668721bdf32e"
     },
     {
       "file": "courier.blend",
-      "bytes": 951143,
-      "sha256": "becf8212339e0fcb9ca7e8cdf0d53018915866ce055b3428e03f14097e3bf2d2"
+      "bytes": 1058674,
+      "sha256": "affbd289f13bc3d98a8fdbfe8e502120ba3c6e18e661657acaf19b570ea559b4"
     },
     {
       "file": "preview.png",
-      "bytes": 66386,
-      "sha256": "fd59e98a8b305f8c849e562ca18b36bc1095304fb851b0f8598bf6ef947d2926"
+      "bytes": 85237,
+      "sha256": "458a593bec84192890f975eecfb8fc8ae21212bc143bb78290797f287e43e025"
     }
   ]
 }

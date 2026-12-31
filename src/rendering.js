@@ -112,12 +112,20 @@ export function createRendering(renderer, scene, camera, softwareRenderer = fals
   const previousRotation = new THREE.Quaternion();
   const previousProjection = new THREE.Matrix4();
 
+  // Automatic compatibility is a Balanced/Low fallback, never an override of
+  // the user's explicit High selection. This also applies after dropdown changes.
+  const compatibility = () => softwareRenderer && currentQuality !== "high";
+
   function updatePasses() {
     const preset = QUALITY_PRESETS[currentQuality];
-    const fullRendering = !softwareRenderer && currentQuality !== "low";
+    const fullRendering = !compatibility() && currentQuality !== "low";
     ao.enabled = fullRendering && !VOLUME_CHAPTERS.has(currentChapter);
     beauty.enabled = !ao.enabled;
     bloom.enabled = fullRendering && preset.bloom;
+    const night = ["city", "race", "homecoming"].includes(currentChapter);
+    bloom.strength = night ? 0.19 : 0.11;
+    bloom.radius = night ? 0.55 : 0.4;
+    bloom.threshold = night ? 1.15 : 1.5;
     smaa.enabled = fullRendering;
     const appearance = AO_APPEARANCE[currentChapter] ?? AO_APPEARANCE.meadow;
     ao.configuration.aoSamples = preset.aoSamples || 16;
@@ -131,8 +139,12 @@ export function createRendering(renderer, scene, camera, softwareRenderer = fals
     width = Math.max(1, nextWidth);
     height = Math.max(1, nextHeight);
     const preset = QUALITY_PRESETS[currentQuality];
-    const cap = softwareRenderer ? Math.min(preset.pixelRatio, 0.85) : preset.pixelRatio;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, cap));
+    const cap = compatibility() ? Math.min(preset.pixelRatio, 0.85) : preset.pixelRatio;
+    // High supersamples even a 1x display: fine grass, balcony rails and hair
+    // need subpixel coverage before SMAA. Balanced retains native resolution.
+    const requested = Math.max(window.devicePixelRatio,
+      currentQuality === "high" ? 1.25 : 1);
+    renderer.setPixelRatio(Math.min(requested, cap));
     renderer.setSize(width, height);
     composer.setPixelRatio(renderer.getPixelRatio());
     composer.setSize(width, height);
@@ -170,7 +182,7 @@ export function createRendering(renderer, scene, camera, softwareRenderer = fals
       previousPosition.copy(camera.position);
       previousRotation.copy(camera.quaternion);
       previousProjection.copy(camera.projectionMatrix);
-      if (currentQuality === "low" || softwareRenderer)
+      if (currentQuality === "low" || compatibility())
         renderer.render(scene, camera);
       else composer.render();
     },
@@ -187,6 +199,7 @@ export function createRendering(renderer, scene, camera, softwareRenderer = fals
       const shadows = Boolean(renderer.shadowMap.enabled && sun?.castShadow);
       return {
         backend: "WebGL2",
+        pixelRatio: renderer.getPixelRatio(),
         threeRevision: THREE.REVISION,
         cascadedShadows: shadows,
         shadowCascades: shadows ? 2 : 0,

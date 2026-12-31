@@ -63,7 +63,7 @@ def material(name, color):
 
 
 COLORS = {
-    "Navy cloth": (0.055, 0.13, 0.285),
+    "Navy cloth": (0.036, 0.076, 0.225),
     "Warm skin": (0.82, 0.57, 0.36),
     "Chestnut hair": (0.052, 0.029, 0.022),
     "Scarlet ribbon": (0.56, 0.027, 0.034),
@@ -270,9 +270,11 @@ def skin_paint(p):
 ellipsoid("Shaped head", (0, 1.99, -.28), (.33, .37, .295), "Warm skin", "Head", skin_paint, face_shape)
 for sign in [-1, 1]:
     ellipsoid("Ear", (sign * .315, 1.94, -.265), (.045, .071, .043), "Warm skin", "Head")
-    ellipsoid("Eye", (sign * .116, 1.99, -.541), (.043, .057, .013), "Painted details", "Head")
-    ellipsoid("Eye glint", (sign * .116 - .009, 2.012, -.556), (.008, .011, .003), "Painted details", "Head", lambda p: (.95, .90, .75))
+    ellipsoid("Eye white", (sign * .116, 1.99, -.541), (.046, .058, .014), "Warm skin", "Head", lambda p: (.94, .91, .84))
+    ellipsoid("Eye iris", (sign * .116, 1.985, -.555), (.028, .044, .007), "Painted details", "Head")
+    ellipsoid("Eye glint", (sign * .116 - .008, 2.005, -.562), (.006, .009, .002), "Painted details", "Head", lambda p: (.98, .96, .90))
     tube("Upper lash", [(sign * (.075 + i * .014), 2.039 + .008 * math.sin(i / 5 * math.pi), -.537) for i in range(6)], .006, "Painted details", "Head")
+    tube("Soft eyebrow", [(sign * (.079 + i * .014), 2.083 + .012 * math.sin(i / 5 * math.pi), -.526) for i in range(6)], .0045, "Chestnut hair", "Head")
 ellipsoid("Small nose", (0, 1.93, -.546), (.025, .033, .032), "Warm skin", "Head")
 tube("Mouth", [(-.033, 1.855, -.509), (0, 1.85, -.52), (.033, 1.855, -.509)], .004, "Canvas piping", "Head")
 
@@ -281,11 +283,13 @@ def hair_shape(v, a):
     front = max(0, -math.sin(a))
     crown = math.sin(min(v / .65, 1) * math.pi / 2)
     taper = smooth(.68, 1, v)
-    radius = crown * (.414 - .055 * taper)
+    radius = crown * (.445 - .047 * taper)
     radius += (math.sin(a * 7 + v) * .012 + math.sin(a * 3) * .008) * v * v
-    y = 2.385 - .34 * (1 - math.cos(v * math.pi * .65))
-    y += -.05 * v ** 4 * (1 - front ** 4) - .09 * v ** 6 * (1 - front ** 4) + .20 * v ** 6 * front ** 5
-    y += (math.sin(a * 9 + .6) * .025 + math.sin(a * 4) * .012) * v ** 8
+    # The source bob is wide and shallow, with uneven short tips at the nape.
+    # A long vertical skirt of hair made the old silhouette read as a box.
+    y = 2.385 - .27 * (1 - math.cos(v * math.pi * .60))
+    y += -.025 * v ** 4 * (1 - front ** 4) - .20 * v ** 6 * (1 - front ** 4) + .12 * v ** 6 * front ** 5
+    y += (math.sin(a * 9 + .6) * .023 + math.sin(a * 4) * .012) * v ** 8
     return (math.cos(a) * radius - .018 * math.sin(v * math.pi), y,
             -.25 + math.sin(a) * radius * .83 + .025 * taper)
 
@@ -322,9 +326,9 @@ for i in range(7):
 
 # Ribbon loops are thin folded fabric patches, broad across the head, not ears.
 for sign in [-1, 1]:
-    h = .37 if sign < 0 else .29
-    outline = [(0, 0), (.09, h * .66), (.21, h), (.30, h * 1.02),
-               (.33, h * .83), (.30, .055), (.20, -.018), (.07, -.025)]
+    h = .36 if sign < 0 else .28
+    outline = [(0, 0), (.08, h * .77), (.12, h * 1.10), (.23, h * .93),
+               (.36, h * .45), (.30, .035), (.20, -.018), (.07, -.025)]
     center = Vector((sign * .17, 2.39 + h * .33, -.225))
     verts = [tuple(center)]
     for k in range(1, 4):
@@ -340,7 +344,7 @@ for sign in [-1, 1]:
             a = 1 + k * 8 + i
             b = 1 + k * 8 + (i + 1) % 8
             polys.append((a, b, b + 8, a + 8))
-    mesh("Folded ribbon loop", verts, polys, "Scarlet ribbon", "Bow.L" if sign > 0 else "Bow.R", 2)
+    mesh("Folded ribbon loop", verts, polys, "Scarlet ribbon", "Bow.L" if sign > 0 else "Bow.R", 1)
     tube("Ribbon fold line", [(sign * .05, 2.40, -.20), (sign * .17, 2.45, -.20), (sign * .25, 2.39 + h * .62, -.22)], .004, "Canvas piping", "Bow.L" if sign > 0 else "Bow.R")
 ellipsoid("Ribbon knot", (0, 2.41, -.215), (.075, .058, .03), "Scarlet ribbon", "Head")
 
@@ -365,33 +369,57 @@ def canvas_paint(p):
 surface("Soft canvas satchel", 14, 32, bag_surface, "Canvas", "Bag", 1, canvas_paint, cap=True)
 
 
-def pillow(name, center, rx, ry, depth, bone="Bag"):
-    def fn(v, a):
-        latitude = .004 + v * (math.pi - .008)
-        r = math.sin(latitude) ** .6
-        return (center[0] + math.copysign(abs(math.cos(a)) ** .45, math.cos(a)) * rx * r,
-                center[1] + math.copysign(abs(math.cos(latitude)) ** .52, math.cos(latitude)) * ry,
-                center[2] + math.sin(a) * depth * r)
-    return surface(name, 8, 20, fn, "Canvas", bone, 1, canvas_paint, cap=True)
+def canvas_patch(name, center, rx, ry, depth, bone="Bag"):
+    """Tailored, shallow canvas patch with a rounded rectangular stitched rim.
+
+    Spherical pocket volumes looked like two circular pads on the old bag.
+    Concentric rounded-rectangle contours keep broad front panels and real seams.
+    """
+    vertices = [tuple((center[0], center[1], center[2] + depth))]
+    rings, sides = 5, 40
+    for ring in range(1, rings + 1):
+        r = ring / rings
+        for side in range(sides):
+            a = side / sides * TAU
+            x = math.copysign(abs(math.cos(a)) ** .28, math.cos(a)) * rx * r
+            y = math.copysign(abs(math.sin(a)) ** .28, math.sin(a)) * ry * r
+            z = center[2] + depth * (1 - r ** 5)
+            z += .004 * math.sin(x * 31 + y * 21) * r * (1 - r)
+            vertices.append((center[0] + x, center[1] + y, z))
+    faces = [(0, 1 + i, 1 + (i + 1) % sides) for i in range(sides)]
+    for ring in range(rings - 1):
+        for i in range(sides):
+            a = 1 + ring * sides + i
+            b = 1 + ring * sides + (i + 1) % sides
+            faces.append((a, b, b + sides, a + sides))
+    return mesh(name, vertices, faces, "Canvas", bone, 1, canvas_paint)
 
 
 for sign in [-1, 1]:
-    pillow("Patch pocket", (sign * .178, 1.19, .483), .147, .13, .042)
-    tube("Pocket flap seam", [(sign * .178 + x, 1.245 - .014 * math.cos(x * 9), .526) for x in [-.13, -.07, 0, .07, .13]], .006, "Canvas piping", "Bag")
-pillow("Lower canvas pocket", (0, .91, .466), .347, .115, .045)
-tube("Lower pocket seam", [(x, .98 - .02 * math.cos(x * 5), .511) for x in [-.31, -.2, 0, .2, .31]], .006, "Canvas piping", "Bag")
+    cy = 1.19 + (.012 if sign < 0 else 0)
+    canvas_patch("Tailored patch pocket", (sign * .178, cy, .484), .15, .105, .022)
+    canvas_patch("Folded pocket flap", (sign * .178, cy + .068, .508), .155, .041, .008)
+    tube("Pocket flap seam", [(sign * .178 + x, cy + .045 - .008 * math.cos(x * 9), .521) for x in [-.13, -.07, 0, .07, .13]], .0035, "Canvas piping", "Bag")
+    ellipsoid("Small flap snap", (sign * .178, cy + .044, .526), (.009, .009, .003), "Canvas piping", "Bag")
+canvas_patch("Lower canvas compartment", (0, .91, .466), .347, .105, .024)
+tube("Lower pocket seam", [(x, .98 - .012 * math.cos(x * 5), .495) for x in [-.31, -.2, 0, .2, .31]], .004, "Canvas piping", "Bag")
 outline = []
 for i in range(41):
     a = i / 40 * TAU
     outline.append((.39 * math.copysign(abs(math.cos(a)) ** .55, math.cos(a)),
                     1.13 + .365 * math.copysign(abs(math.sin(a)) ** .7, math.sin(a)), .443))
-tube("Satchel edge piping", outline, .007, "Canvas piping", "Bag")
-tube("Top flap seam", [(x, 1.34 - .045 * math.cos(x * 4), .493) for x in [-.34, -.22, -.1, 0, .1, .22, .34]], .007, "Canvas piping", "Bag")
+tube("Satchel edge piping", outline, .0045, "Canvas piping", "Bag")
+tube("Top flap seam", [(x, 1.34 - .045 * math.cos(x * 4), .493) for x in [-.34, -.22, -.1, 0, .1, .22, .34]], .004, "Canvas piping", "Bag")
 tube("Bag carrying loop", [(-.10, 1.52, .28), (-.10, 1.61, .28), (0, 1.63, .28), (.10, 1.61, .28), (.10, 1.52, .28)], .016, "Canvas piping", "Bag")
 for sign in [-1, 1]:
-    tube("Shoulder strap", [(sign * .23, .86, .22), (sign * .26, 1.02, -.24),
-         (sign * .25, 1.38, -.4), (sign * .20, 1.51, -.18),
-         (sign * .21, 1.48, .17)], .029, "Canvas", "Chest", sides=8)
+    strap = [(sign * .23, .86, .22), (sign * .32, .92, -.045),
+             (sign * .255, 1.04, -.315), (sign * .25, 1.38, -.375),
+             (sign * .20, 1.53, -.19), (sign * .21, 1.48, .17)]
+    vertices = [(x + side * .031, y, z) for x, y, z in strap for side in [-1, 1]]
+    faces = [(i * 2, i * 2 + 1, i * 2 + 3, i * 2 + 2) for i in range(len(strap) - 1)]
+    mesh("Woven shoulder strap", vertices, faces, "Canvas", "Chest", 2, canvas_paint)
+    for edge in [-1, 1]:
+        tube("Strap edge stitching", [(x + edge * .027, y, z - .003) for x, y, z in strap], .0025, "Canvas piping", "Chest", sides=4)
 
 # Connected forearm meshes with a taper at the wrist, and small clasped hands.
 for sign, side in [(1, "L"), (-1, "R")]:

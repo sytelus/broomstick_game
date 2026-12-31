@@ -25,12 +25,21 @@ export function createRider() {
   for (const part of broom.brush.children) {
     if (!part.isMesh) continue;
     const position = part.geometry.attributes.position;
+    const normal = part.geometry.attributes.normal;
+    const bentNormal = new THREE.Vector3();
     for (let i = 0; i < position.count; i++) {
-      const t = THREE.MathUtils.clamp(position.getZ(i) / 2.75, 0, 1);
+      const z = position.getZ(i);
+      const t = THREE.MathUtils.clamp(z / 2.75, 0, 1);
       position.setX(i, position.getX(i) - t * t * 0.32);
       position.setY(i, position.getY(i) - t * t * 0.13);
+      // Rigid batching expands indices, so computeVertexNormals here would
+      // split every smooth reed into flat triangle facets. Carry the original
+      // normal through the bend's inverse-transpose Jacobian instead.
+      const derivative = z > 0 && z < 2.75 ? t / 2.75 : 0;
+      bentNormal.set(normal.getX(i), normal.getY(i), normal.getZ(i)
+        + derivative * (.64 * normal.getX(i) + .26 * normal.getY(i))).normalize();
+      normal.setXYZ(i, bentNormal.x, bentNormal.y, bentNormal.z);
     }
-    part.geometry.computeVertexNormals();
     part.geometry.computeBoundingSphere();
   }
 
@@ -120,12 +129,16 @@ export function createRider() {
       // albedo tint preserves painted navy/tan values instead of whitening them.
       object.material.onBeforeCompile = (shader) => {
         shader.uniforms.uRiderAmbient = ambientFill;
+        // The source courier is illustrated over the physically lit world.
+        // A small material-specific paint floor keeps face/canvas readable,
+        // without turning the whole model into an unlit billboard.
+        const paintFloor = source.name === "Warm skin" ? .10 : source.name === "Canvas" ? .035 : 0;
         shader.fragmentShader = `uniform float uRiderAmbient;\n${shader.fragmentShader}`
           .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
-            totalEmissiveRadiance += diffuseColor.rgb * uRiderAmbient;
+            totalEmissiveRadiance += diffuseColor.rgb * (uRiderAmbient + ${paintFloor.toFixed(3)});
           `);
       };
-      object.material.customProgramCacheKey = () => "courier-ambient-fill-v1";
+      object.material.customProgramCacheKey = () => `courier-painted-floor-v2-${source.name}`;
       object.castShadow = object.receiveShadow = true;
       // A nearby animated player should never disappear because a static bind
       // pose's bounding box excludes a fluttering hem or a leaning shoulder.
@@ -259,9 +272,9 @@ function createSkinnedOutline(source, color) {
   const normals = outline.geometry.attributes.normal;
   for (let i = 0; i < positions.count; i++) {
     positions.setXYZ(i,
-      positions.getX(i) + normals.getX(i) * .004,
-      positions.getY(i) + normals.getY(i) * .004,
-      positions.getZ(i) + normals.getZ(i) * .004);
+      positions.getX(i) + normals.getX(i) * .0075,
+      positions.getY(i) + normals.getY(i) * .0075,
+      positions.getZ(i) + normals.getZ(i) * .0075);
   }
   outline.material = new THREE.MeshBasicMaterial({ color, side: THREE.BackSide });
   outline.castShadow = outline.receiveShadow = false;
@@ -288,7 +301,8 @@ function createPropMaterials() {
   });
   return {
     wood: make("#765133"), woodLight: make("#b58c55"),
-    straw: make("#c9a064"), strawLight: make("#d8b57b"), strawDark: make("#ae844c"),
+    straw: make("#cca05c"), strawLight: make("#ddb371"), strawDark: make("#b28b50"),
+    strawCore: make("#d9a55c", { vertexColors: true }),
     leatherDark: make("#805c38"), cat: make("#20242a"),
     catEar: make("#a2767e"), eye: make("#241d25"),
     catEye: make("#e9dc9d", { emissive: "#b8b367", emissiveIntensity: .12 }),
@@ -337,6 +351,8 @@ function createBroom(parent, mesh, m) {
   parent.add(frame);
   frame.add(brush);
   brush.position.set(0, 0.16, 1.35);
+  // Match the compact brush-to-rider proportion in the meadow follow shot.
+  brush.scale.set(.74, .74, .70);
   mesh.tube(
     frame,
     m.wood,
@@ -364,9 +380,10 @@ function createBroom(parent, mesh, m) {
     5,
   );
   const random = seededRandom(764);
-  // Overlapping flat bundles fill the fan, with finer fibers only along the edge.
-  // Every strand widens away from the binding and ends in an uneven sweeping tip.
-  for (let i = 0; i < 72; i++) {
+  // The silhouette comes from a full, sculpted straw envelope. Individual reeds
+  // only break up its edge; dozens of detached fibers looked like a wire whisk.
+  mesh.add(brush, strawEnvelope(), m.strawCore);
+  for (let i = 0; i < 22; i++) {
     const angle = random() * Math.PI * 2;
     const spread = Math.sqrt(random());
     const length = 2.25 + random() * 0.45;
@@ -378,14 +395,14 @@ function createBroom(parent, mesh, m) {
       new THREE.Vector3(x * 0.4, y * 0.21 - 0.23, length * 0.69),
       new THREE.Vector3(x * 0.54 + 0.035, y * 0.25 - 0.6, length),
     ]);
-    const geometry = taperedBundle(curve, 0.04 + random() * 0.025);
+    const geometry = taperedBundle(curve, 0.014 + random() * 0.008);
     mesh.add(
       brush,
       geometry,
       [m.straw, m.straw, m.strawLight, m.strawDark][i % 4],
     );
   }
-  for (let i = 0; i < 52; i++) {
+  for (let i = 0; i < 22; i++) {
     const angle = random() * Math.PI * 2;
     const spread = 0.7 + random() * 0.3;
     const length = 2.25 + random() * 0.52;
@@ -416,6 +433,49 @@ function createBroom(parent, mesh, m) {
   }
 
   return { frame, brush };
+}
+
+/** Closed, ribbed brush mass with a frayed fan end; no transparent cards. */
+function strawEnvelope() {
+  const rows = 36, sides = 144;
+  const positions = [], colors = [], uvs = [], indices = [];
+  for (let row = 0; row <= rows; row++) {
+    const t = row / rows;
+    const width = .065 + .47 * Math.sin(t * Math.PI * .52) ** 1.25;
+    const depth = (.045 + .17 * Math.sin(t * Math.PI * .68))
+      * (1 - .75 * THREE.MathUtils.smoothstep(t, .82, 1));
+    for (let side = 0; side <= sides; side++) {
+      const a = side / sides * Math.PI * 2;
+      const rib = Math.sin(a * 29 + .22 * t) * .004 * Math.sin(t * Math.PI * .9);
+      // Fine irregular cut lengths remain visible at the follow-camera scale;
+      // the thin end keeps these teeth from becoming folded, chunky wedges.
+      const fringe = Math.pow(t, 8) * (.13 * Math.sin(a * 17) + .035 * Math.sin(a * 31));
+      positions.push(Math.cos(a) * (width + rib) + t * .035,
+        Math.sin(a) * (depth + rib * .45) - .60 * t * t,
+        2.47 * t + fringe);
+      const ridge = .94 + .035 * Math.cos(a * 29 + .22 * t);
+      const root = .72 + .28 * THREE.MathUtils.smoothstep(t, 0, .38);
+      colors.push(root * ridge, root * ridge, root * ridge * .98);
+      uvs.push(side / sides, t);
+      if (row < rows && side < sides) {
+        const n = row * (sides + 1) + side;
+        indices.push(n, n + 1, n + sides + 1, n + 1, n + sides + 2, n + sides + 1);
+      }
+    }
+  }
+  const cap = positions.length / 3;
+  positions.push(.035, -.60, 2.47);
+  colors.push(.86, .86, .83);
+  uvs.push(.5, 1);
+  const end = rows * (sides + 1);
+  for (let side = 0; side < sides; side++) indices.push(cap, end + side, end + side + 1);
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+  geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
 }
 
 function taperedBundle(curve, width) {

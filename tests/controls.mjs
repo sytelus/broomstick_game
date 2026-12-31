@@ -14,6 +14,19 @@ try {
     assert.deepEqual(loaded.assetErrors, []);
     assert(await page.locator('#start').isVisible());
   });
+  await test.check('High honors full rendering and switching back restores the cheaper preset', async () => {
+    await page.locator('#quality').selectOption('high');
+    const high = await state();
+    assert.equal(high.compatibilityRendering, false);
+    assert.equal(high.renderingFeatures.ambientOcclusion, 'N8AO 2.1.2');
+    assert.equal(high.renderingFeatures.antialiasing, 'SMAA');
+    assert(high.renderingFeatures.pixelRatio >= 1.25);
+    assert.equal(high.renderingFeatures.shadowResolution, 2048);
+    await page.locator('#quality').selectOption('low');
+    const low = await state();
+    assert.equal(low.renderingFeatures.ambientOcclusion, 'off');
+    assert.equal(low.renderingFeatures.cascadedShadows, false);
+  });
   await test.check('start flight', async () => {
     await page.locator('#start').click();
     await page.waitForFunction(() => window.__flight.getState().travel > 0.2);

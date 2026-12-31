@@ -4,7 +4,7 @@ A playable Three.js broom-flight game inspired by [this cinematic reference](htt
 
 The complete route now includes the flower highlands, ocean storm, a separate street race, and a moonlit homecoming. Follow waypoint hints, collect 40 charms, fly through the portal, and land at the cottage. Progress saves locally; **Continue** resumes your flight. Locally hosted glTF woodland, cascaded sunlight shadows, contact shading, volumetric clouds, wet-road reflections, and a skinned animated courier bring the environments to life. This is an independent reconstruction; exact visual parity has not been achieved.
 
-![The meadow, with dense vegetation, a cottage, a windmill, and the broom rider](docs/images/v5/meadow.jpg)
+![The meadow, with dense vegetation, a cottage, a windmill, and the broom rider](docs/images/graphics/meadow.jpg)
 
 ## Clone and run
 
@@ -21,7 +21,7 @@ Open **http://localhost:3000** in a browser with WebGL2 enabled. All runtime mod
 
 Choose **High** for the most detail, **Balanced** for a lighter rendering load, or **Low** for compatibility. The quality selector remembers your choice on that browser. You can also open `http://localhost:3000/?quality=high` to select a preset explicitly.
 
-Hardware acceleration is recommended. Detected software renderers keep the detailed scene but use lower-resolution shadows and skip postprocessing; their frame rate is not representative of a GPU-equipped machine.
+Hardware acceleration is recommended. Balanced automatically uses lower-resolution shadows and skips postprocessing on detected software renderers. **High now always enables the full shading path**, even on those machines, with at least 1.25× internal resolution, contact shading and SMAA. This can be slow without a GPU; software-rendered captures are not a hardware frame-rate measurement.
 
 The rural tree models add about 21 MB to the initial meadow asset load. Quality
 presets reduce drawing and effects, rather than downloading different asset packs.
@@ -68,6 +68,7 @@ The checks cover campaign routes, save validation, swept collision, keyboard/tou
 
 ## Project guide
 
+- [Graphics detail pass](docs/graphics-detail-pass.md): reviewed asset changes, quality-setting fix, screenshots and remaining visual gaps.
 - [Motion audit](docs/motion-reference-audit.md): observed movement in all ten settings and timestamp uncertainty.
 - [Motion pass results](docs/motion-results.md): verified changes, representative renders and remaining work.
 - [Motion timeline](docs/motion-timeline.md) and [rider motion](docs/rider-motion.md): cameras, timing, poses and limitations.

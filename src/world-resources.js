@@ -10,6 +10,10 @@ function resources(group) {
       for (const uniform of Object.values(material.uniforms || {})) {
         if (uniform.value?.isTexture) textures.add(uniform.value);
       }
+      // onBeforeCompile materials may own sampler textures that are not one of
+      // Three's built-in map slots. Keep them in the same shared-resource pass.
+      for (const texture of material.userData.ownedTextures || [])
+        if (texture?.isTexture) textures.add(texture);
     }
   });
   return { geometries, materials, textures };

@@ -12,10 +12,11 @@ The per-file record is [public/assets/sources.json](../public/assets/sources.jso
 | `cottage-*.jpg` | Poly Haven `plastered_stone_wall` | CC0-1.0 color and OpenGL normal maps. |
 | `roof-*.jpg` | Poly Haven `clay_roof_tiles` | CC0-1.0 texture pair retained for future roof refinement. |
 | `bark-*.jpg` | Poly Haven `bark_willow` | CC0-1.0 color, OpenGL normal, and roughness maps. |
+| `moon-color.jpg` | NASA CGI Moon Kit, LROC/LOLA | Local 2K lunar albedo; NASA media guidelines, credit and hash in the manifest. [Source and usage](../public/assets/moon-README.md). |
 | `daylight.hdr` | Poly Haven `kloofendal_48d_partly_cloudy` | CC0-1.0 daylight environment. |
 | `coast-rock-*.jpg` | Poly Haven `marble_cliff_01`, Amal Kumar | CC0-1.0 cliff scan: 2K color/OpenGL normal, 1K roughness, 6.28 MB combined. [Material provenance](../public/assets/coast-rock-README.md). |
 | `leafy-branch.png` | Generated specifically for this project | Local canopy cutout; provenance is recorded separately from the CC0 assets. |
-| `meadow-grass.png` | Earlier generated prototype | Preserved with its provenance; the meadow/forest now use real grass-blade geometry. |
+| `meadow-grass.png` | Generated specifically for this project | Middle-distance sward cutout; close meadow/forest vegetation uses grass-blade and leaf geometry. |
 | `public/fonts/*` | Google Fonts: DM Sans and Italiana | SIL Open Font License; notices are included alongside the fonts. |
 | `public/models/{sugar-maple,european-beech,horse-chestnut}/lod*.glb` | tevy.dev, pinned version 1 | CC0-1.0 models; three detail levels with embedded KTX2 textures and Meshopt geometry. Source URLs, byte sizes and SHA-256 hashes are in the manifest. About 20.91 MB combined. |
 | `public/codecs/basis/*` | Basis Universal, distributed with Three r188 | Apache-2.0 transcoder and included license; runs locally in workers. Meshopt's decoder is bundled from Three. |

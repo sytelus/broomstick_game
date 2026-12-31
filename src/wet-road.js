@@ -136,7 +136,7 @@ export function createWetRoad({
   let currentResolution = 512;
   function setQuality(nextQuality) {
     reflector.visible = nextQuality !== "low";
-    const resolution = nextQuality === "high" && !softwareRenderer ? 768 : 512;
+    const resolution = nextQuality === "high" ? 768 : 512;
     if (resolution !== currentResolution) {
       reflector.getRenderTarget().setSize(resolution, resolution);
       reflector.material.uniforms.texelSize.value.set(

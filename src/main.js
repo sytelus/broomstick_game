@@ -54,6 +54,8 @@ const softwareRenderer =
   /swiftshader|llvmpipe|software/i.test(
     gl.getParameter(debugInfo.UNMASKED_RENDERER_WEBGL),
   );
+// Quality-aware subsystems use this automatic fallback only below High.
+// An explicit High choice must not silently lose effects on software WebGL.
 const compatibilityRendering =
   softwareRenderer && parameters.get("render") !== "full";
 const resolutionCap = softwareRenderer ? 0.7 : innerWidth < 700 ? 1.25 : 1.5;
@@ -1111,7 +1113,7 @@ window.__flight = {
     quality,
     review: reviewMode,
     softwareRenderer: Boolean(softwareRenderer),
-    compatibilityRendering: Boolean(compatibilityRendering),
+    compatibilityRendering: Boolean(compatibilityRendering && quality !== "high"),
     assetsReady: environmentReady && riderReady && texturesReady && skyReady && assetErrors.length === 0,
     assetErrors: [...assetErrors],
     renderingFeatures: rendering.features,

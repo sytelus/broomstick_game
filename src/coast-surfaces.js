@@ -17,27 +17,16 @@ export function cliffEdge(z, y = 0) {
     Math.sin(z * 0.028) * 7 +
     Math.cos(z * 0.075) * 2 +
     17 * Math.exp(-Math.pow((z + 28) / 36, 2));
-  // Broad angular buttresses have tall planar faces. Bed joints vary in height
-  // along the shore, avoiding the continuous rounded "brick wall" silhouette.
-  const column = z / 11.4 + Math.sin(y * 0.035 + z * 0.017) * 0.12;
-  const along = ((column % 1) + 1) % 1;
-  const buttress = (1 - Math.abs(along * 2 - 1)) * 3.7;
-  const bedding =
-    y / (6.7 + Math.sin(z * 0.071) * 1.2) + Math.sin(z * 0.039) * 0.23;
-  const bed = ((bedding % 1) + 1) % 1;
-  const ledge = bed < 0.13 ? 0.55 * (1 - bed / 0.13) : 0;
-  const undercut =
-    Math.sin(Math.floor(bedding) * 2.31 + Math.floor(z / 17) * 0.7) * 0.46;
-  const joint = Math.exp(-Math.pow((along - 0.035) * 20, 2)) * 1.5;
-  return Math.min(
-    -48.5,
-    cape +
-      buttress +
-      ledge +
-      undercut -
-      joint +
-      Math.sin(z * 1.7 + y * 1.9) * 0.1,
-  );
+  // Unequal vertical fracture fans replace the old repeated 11.4 m columns.
+  // Small undercut strata remain subordinate to the tall chalk escarpment.
+  const phase = z * .093 + Math.sin(z * .031) * 1.7 + Math.sin(y * .021) * .22;
+  const buttress = Math.pow(Math.abs(Math.sin(phase)), .7) * 2.15
+    + Math.sin(z * .041 + y * .009) * .6;
+  const bedding = y * .48 + Math.sin(z * .057) * .9;
+  const ledge = Math.pow(Math.max(0, Math.sin(bedding)), 12) * .22;
+  const joint = Math.exp(-Math.pow(Math.sin(phase + .17) * 9, 2)) * 1.05;
+  return Math.min(-48.5, cape + buttress + ledge - joint
+    + Math.sin(z * .53 + y * .11) * .16);
 }
 export function plateauHeight(x, z) {
   const rim = cliffHeight(z),
@@ -60,7 +49,7 @@ float rockNoise(vec3 p) {
 export function createChalkMaterial() {
   // Real CC0 cliff scan; every channel shares an isotropic world projection.
   // The old grass scan was stretched ~5:1 by the cliff's normalized UV grid.
-  const material = surfaceMaterial("#e8e7e2", "coast-rock", [1, 1], {
+  const material = surfaceMaterial("#fffdfa", "coast-rock", [1, 1], {
     roughness: 0.96,
     roughnessMap: assetTexture(
       "/assets/coast-rock-roughness.jpg",
@@ -71,7 +60,7 @@ export function createChalkMaterial() {
     side: THREE.DoubleSide,
     vertexColors: true,
   });
-  material.normalScale.set(0.82, 0.82);
+  material.normalScale.set(0.48, 0.48);
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = `varying vec3 vRockWorld;\n${shader.vertexShader}`
       .replace(
@@ -79,7 +68,7 @@ export function createChalkMaterial() {
         /* glsl */ `
         #include <uv_vertex>
         vec3 rockMappingPosition = (modelMatrix * vec4(position, 1.)).xyz;
-        vec2 rockUv = rockMappingPosition.zy / 8.;
+        vec2 rockUv = rockMappingPosition.zy / 5.2;
         vMapUv = rockUv;
         vNormalMapUv = rockUv;
         vRoughnessMapUv = rockUv;
@@ -96,6 +85,9 @@ export function createChalkMaterial() {
         #include <map_fragment>
         // Preserve the scan's cracks and mineral color; only broad weathering
         // and a dark wet foot are added to integrate it with the modeled coast.
+        float stoneLuma = dot(diffuseColor.rgb, vec3(.2126,.7152,.0722));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(stoneLuma) * vec3(1.02,1.04,1.06), .68);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.60,.61,.60), .16);
         float exposurePatch = rockNoise(vRockWorld * .035);
         vec3 mineralTint = mix(vec3(.86,.90,.95), vec3(1.04,1.01,.96), exposurePatch);
         float wetFoot = mix(.48,1.,smoothstep(.2,6.5,vRockWorld.y));
@@ -103,7 +95,7 @@ export function createChalkMaterial() {
       `,
       );
   };
-  material.customProgramCacheKey = () => "coast-marble-cliff-scan-world8m-v6";
+  material.customProgramCacheKey = () => "coast-chalk-fractures-world5m-v7";
   return material;
 }
 
@@ -118,7 +110,7 @@ export function createCliff(group, material) {
     const z = 170 - uv.getX(i) * 570;
     const y = -4 + uv.getY(i) * (cliffHeight(z) + 4);
     position.setXYZ(i, cliffEdge(z, y), y, z);
-    const shade = 0.86 + Math.sin(z * 0.63 + Math.floor(y / 3.4) * 0.8) * 0.06;
+    const shade = 0.96 + Math.sin(z * 0.19 + y * 0.04) * 0.035;
     colors.push(shade, shade, shade);
   }
   geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
@@ -259,7 +251,7 @@ export function vesselGeometry(beam, length, bottom, top, lowerScale = 0.84) {
 // Unlike the older shared water field, the wave directions span the full
 // compass. A second rotated octave breaks long parallel highlight bands.
 function createCoastNormals() {
-  const size = 256,
+  const size = 512,
     random = rand(7611),
     waves = [];
   for (let i = 0; i < 48; i++) {
@@ -307,70 +299,111 @@ function createCoastNormals() {
   return texture;
 }
 
+function createShorelineField() {
+  // Sample the same geometry function instead of maintaining a second, drifting
+  // GLSL coast equation. Nearest-filtered float data works without float-linear
+  // extensions; 0.56 m alongshore samples are finer than the 0.9 m foam band.
+  const width = 1024, values = new Float32Array(width);
+  for (let i = 0; i < width; i++) values[i] = cliffEdge(170 - i / (width - 1) * 570, 0);
+  const texture = new THREE.DataTexture(values, width, 1, THREE.RedFormat, THREE.FloatType);
+  texture.minFilter = texture.magFilter = THREE.NearestFilter;
+  texture.needsUpdate = true;
+  return texture;
+}
+
 export function createCoastWater(group) {
   const uniforms = {
-    time: { value: 0 },
-    normalField: { value: createCoastNormals() },
+    uSeaTime: { value: 0 },
+    uSeaField: { value: createCoastNormals() },
+    uShoreline: { value: createShorelineField() },
   };
-  const material = new THREE.ShaderMaterial({
-    uniforms,
-    vertexShader: /* glsl */ `
-    uniform float time;varying vec3 vWorld;
-    void main(){vec3 p=position;p.y+=sin(p.x*.045+p.z*.028+time*.7)*.17+sin(p.z*.082-p.x*.031-time*.9)*.065;vWorld=(modelMatrix*vec4(p,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(vWorld,1.);}
-  `,
-    fragmentShader: /* glsl */ `
-    uniform float time;uniform sampler2D normalField;varying vec3 vWorld;
-    float n(vec2 p){return texture2D(normalField,p).b;}
-    mat2 turn(float a){return mat2(cos(a),-sin(a),sin(a),cos(a));}
-    float shipWake(vec2 p,vec2 center,float yaw,float beam,float length){
-      vec2 q=turn(-yaw)*(p-center);float side=abs(q.x)-beam*.5;
-      float noise=n(q*.047+vec2(time*.009,-time*.014));
-      float belt=exp(-pow((side-1.8-noise*2.)/2.3,2.))*smoothstep(-length*.55,-length*.43,q.y)*(1.-smoothstep(length*.48,length*.68,q.y));
-      float aft=smoothstep(length*.38,length*.52,q.y)*(1.-smoothstep(length*.58,length*1.7,q.y));
-      float spread=beam*.28+(q.y-length*.5)*.09;
-      float churn=exp(-pow(q.x/max(1.,spread),2.))*aft;
-      return (belt*.9+churn*.27)*smoothstep(.48,.70,noise*.6+n(q*.19+time*.018)*.5);
-    }
-    void main(){
-      vec2 p=vWorld.xz,wind=vec2(time*.0017,-time*.0027);
-      vec3 a=texture2D(normalField,p*.0043+wind).rgb;
-      vec2 warped=p+(a.rg-.5)*8.;
-      vec3 b=texture2D(normalField,turn(.61)*warped*.013-wind*.7).rgb;
-      vec3 c=texture2D(normalField,turn(-.92)*warped*.047+wind*1.3).rgb;
-      float distanceToEye=length(cameraPosition-vWorld);
-      float detail=1.-smoothstep(70.,250.,distanceToEye)*.78;
-      vec2 slope=(a.rg-.5)*.85+turn(-.61)*(b.rg-.5)*.50+turn(.92)*(c.rg-.5)*.25*detail;
-      vec3 normal=normalize(vec3(slope.x,1.,slope.y));
-      vec3 eye=normalize(cameraPosition-vWorld),reflected=reflect(-eye,normal);
-      float grazing=1.-max(0.,dot(normal,eye));
-      float fresnel=.035+.64*pow(grazing,4.5);
-      float clouds=smoothstep(.40,.61,n(reflected.xz*.19+vec2(.15,.39))+n(reflected.xz*.49)*.23);
-      vec3 sky=mix(vec3(.10,.205,.29),vec3(.44,.51,.54),clouds);
-      float coast=min(-51.6,-68.+sin(p.y*.028)*7.+cos(p.y*.075)*2.+17.*exp(-pow((p.y+28.)/36.,2.)));
-      float nearshore=exp(-max(0.,p.x-coast)/49.);
-      vec3 base=mix(vec3(.006,.061,.108),vec3(.009,.136,.17),nearshore*.6);
-      vec3 color=mix(base*(.91+a.b*.14),sky,fresnel);
-      vec3 sun=normalize(vec3(-.45,.7,-.35));
-      float glint=pow(max(0.,dot(reflect(-sun,normal),eye)),150.);
-      color+=vec3(.90,.89,.73)*glint*.28;
-      float coastFoam=exp(-pow((p.x-coast-3.1)/2.7,2.))*smoothstep(.40,.70,b.b*.65+c.b*.5);
-      float wake=shipWake(p,vec2(36.,-88.),-.10,27.,120.)+shipWake(p,vec2(102.,-222.),.62,22.,125.);
-      float whitecap=smoothstep(.86,.95,c.b)*smoothstep(.68,.80,b.b)*detail*.018;
-      color=mix(color,vec3(.77,.86,.83),clamp(wake+coastFoam*.8+whitecap,0.,.9));
-      color=mix(color,vec3(.22,.37,.44),smoothstep(400.,1200.,distanceToEye)*.5);
-      gl_FragColor=vec4(color,1.);
-      #include <tonemapping_fragment>
-      #include <colorspace_fragment>
-    }
-  `,
+  // The water shares the coast's HDR, direct sun and fog. Fine world-space
+  // waves break reflections instead of painting unrelated broad white stripes.
+  const material = new THREE.MeshStandardMaterial({
+    color: "#125375", roughness: .24, metalness: .42, envMapIntensity: 1.15,
   });
+  material.name = "Spectral coastal water with scene illumination";
+  material.userData.ownedTextures = [uniforms.uSeaField.value, uniforms.uShoreline.value];
+  material.onBeforeCompile = shader => {
+    Object.assign(shader.uniforms, uniforms);
+    shader.vertexShader = `uniform float uSeaTime; varying vec3 vSeaWorld;
+${shader.vertexShader}`.replace(
+      "#include <begin_vertex>",
+      `#include <begin_vertex>
+       vec2 p = (modelMatrix * vec4(position,1.)).xz;
+       transformed.y += sin(p.x*.13+p.y*.09+uSeaTime*.8)*.14
+                      + sin(p.x*-.17+p.y*.19-uSeaTime*1.1)*.055;
+       vSeaWorld = (modelMatrix * vec4(transformed,1.)).xyz;`,
+    );
+    shader.fragmentShader = `
+      uniform float uSeaTime; uniform sampler2D uSeaField; uniform sampler2D uShoreline;
+      varying vec3 vSeaWorld;
+      mat2 seaTurn(float a){return mat2(cos(a),-sin(a),sin(a),cos(a));}
+      float seaNoise(vec2 p){return texture2D(uSeaField,p).b;}
+      // Foam has its own non-periodic field. Reusing the repeating wave-height
+      // tile produced visible checkerboard islands along the otherwise calm shore.
+      float seaHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+      float seaValueNoise(vec2 p){
+        vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+        return mix(mix(seaHash(i),seaHash(i+vec2(1,0)),f.x),
+          mix(seaHash(i+vec2(0,1)),seaHash(i+vec2(1,1)),f.x),f.y);
+      }
+      float seaFoamNoise(vec2 p){
+        return seaValueNoise(p)*.55+seaValueNoise(seaTurn(.73)*p*2.13+7.7)*.3
+          +seaValueNoise(seaTurn(-.91)*p*4.37+17.2)*.15;
+      }
+      float vesselFoam(vec2 p,vec2 center,float yaw,float beam,float length){
+        vec2 q=seaTurn(-yaw)*(p-center);float side=abs(q.x)-beam*.5;
+        float noise=seaFoamNoise(q*.75+vec2(uSeaTime*.07,-uSeaTime*.14));
+        float belt=exp(-pow((side-.65-noise*.55)/.7,2.))
+          *smoothstep(-length*.55,-length*.43,q.y)*(1.-smoothstep(length*.48,length*.62,q.y));
+        float aft=smoothstep(length*.38,length*.52,q.y)*(1.-smoothstep(length*.58,length*1.6,q.y));
+        float spread=beam*.2+max(0.,q.y-length*.5)*.17;
+        float churn=exp(-pow(q.x/max(1.,spread),2.))*aft;
+        return (belt*.9+churn*.65)*smoothstep(.36,.75,noise*.7+seaFoamNoise(q*1.9-uSeaTime*.18)*.5);
+      }
+    ${shader.fragmentShader}`;
+    shader.fragmentShader = shader.fragmentShader.replace("#include <normal_fragment_maps>", `
+      #include <normal_fragment_maps>
+      vec2 p=vSeaWorld.xz;
+      vec2 wind=vec2(uSeaTime*.006,-uSeaTime*.01);
+      vec3 a=texture2D(uSeaField,p*.016+wind).rgb;
+      vec3 b=texture2D(uSeaField,seaTurn(.71)*p*.071-wind*.74).rgb;
+      vec3 c=texture2D(uSeaField,seaTurn(-.93)*p*.29+wind*1.7).rgb;
+      float seaDistance=length(cameraPosition-vSeaWorld);
+      float fine=1.-smoothstep(35.,180.,seaDistance);
+      vec2 slope=(a.rg-.5)*.46+seaTurn(-.71)*(b.rg-.5)*.29
+                +seaTurn(.93)*(c.rg-.5)*.13*fine;
+      normal=normalize(mat3(viewMatrix)*normalize(vec3(slope.x,1.,slope.y)));
+    `);
+    shader.fragmentShader = shader.fragmentShader.replace("#include <roughnessmap_fragment>", `
+      #include <roughnessmap_fragment>
+      roughnessFactor=mix(.20,.36,smoothstep(30.,260.,length(cameraPosition-vSeaWorld)));
+    `);
+    shader.fragmentShader = shader.fragmentShader.replace("#include <color_fragment>", `
+      #include <color_fragment>
+      vec2 fp=vSeaWorld.xz;
+      float nearCoast=texture2D(uShoreline,vec2(clamp((170.-fp.y)/570.,0.,1.),.5)).r;
+      float shore=exp(-max(0.,fp.x-nearCoast)/17.);
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.018,.14,.18),shore*.45);
+      float foamNoise=seaFoamNoise(fp*.8+vec2(uSeaTime*.07,-uSeaTime*.12));
+      float shoreline=exp(-pow((fp.x-nearCoast-1.6)/.9,2.))*smoothstep(.31,.65,foamNoise)
+        *smoothstep(-400.,-395.,fp.y)*(1.-smoothstep(165.,170.,fp.y));
+      float wake=vesselFoam(fp,vec2(36.,-88.),-.10,27.,120.)
+                +vesselFoam(fp,vec2(102.,-222.),.62,22.,125.);
+      float crest=smoothstep(.78,.96,seaFoamNoise(fp*.27-uSeaTime*.03))
+                 *smoothstep(.61,.85,foamNoise)*.16;
+      float foam=clamp(shoreline*.8+wake+crest,0.,.9);
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.67,.80,.81),foam);
+    `);
+  };
+  material.customProgramCacheKey = () => "coastal-water-physical-spectrum-v3";
   const geometry = new THREE.PlaneGeometry(1800, 2100, 180, 210);
   geometry.rotateX(-Math.PI / 2);
   const water = new THREE.Mesh(geometry, material);
+  water.receiveShadow = true;
   water.position.set(0, 0, -180);
-  water.name = "Long-wave turquoise sea with vessel foam";
+  water.name = "Fine wave coastal sea with vessel foam";
   group.add(water);
-  return (time) => {
-    uniforms.time.value = time;
-  };
+  return time => { uniforms.uSeaTime.value = time; };
 }

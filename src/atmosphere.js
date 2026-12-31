@@ -103,7 +103,8 @@ const ATMOSPHERE_PRESETS = {
     // The seaward cliff face points +X; expose its warm fractured planes while
     // retaining cool gaps. Other chapters keep the photographic sun direction.
     sunDirection: [.58, .72, .38], sunIntensity: 2.7,
-    hemisphereIntensity: .7, environmentIntensity: .42,
+    hemisphereIntensity: .88, environmentIntensity: .48,
+    bounceColor: "#b8d4e5", bounceIntensity: .4,
   },
   storm: {
     skyTop: "#152733",
@@ -127,7 +128,9 @@ const ATMOSPHERE_PRESETS = {
     ...CHAPTER_LIGHTING[5], night: true,
     skyTop: "#151d42", skyHorizon: "#393b61",
     fog: "#3c4668", fogDensity: 0.0018,
-    hemisphereIntensity: 0.82, environmentIntensity: 0.07,
+    hemisphereIntensity: 0.98, environmentIntensity: 0.19,
+    hemisphereColor: "#b8c5e2", groundColor: "#303c54",
+    bounceColor: "#b4c3dd", bounceIntensity: 0.92,
     nightClouds: .62,
   },
   race: {
@@ -186,35 +189,11 @@ function createRadialTexture(size = 128) {
 }
 
 function createMoonTexture() {
-  const size = 256;
-  const random = seededRandom(3719);
-  const craters = Array.from({ length: 54 }, () => ({
-    x: random(),
-    y: random(),
-    radius: 0.015 + random() * 0.09,
-    strength: 0.035 + random() * 0.12,
-  }));
-  const data = new Uint8Array(size * size * 4);
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const u = x / size;
-      const v = y / size;
-      let shade = 0.92 + (random() - 0.5) * 0.04;
-      for (const crater of craters) {
-        const distance = Math.hypot(u - crater.x, v - crater.y) / crater.radius;
-        if (distance < 1) shade -= crater.strength * (1 - distance * distance);
-        if (distance > 0.8 && distance < 1.05) shade += crater.strength * 0.3;
-      }
-      const offset = (y * size + x) * 4;
-      data[offset] = Math.round(shade * 255);
-      data[offset + 1] = Math.round(shade * 248);
-      data[offset + 2] = Math.round(shade * 222);
-      data[offset + 3] = 255;
-    }
-  }
-  const texture = new THREE.DataTexture(data, size, size);
+  // NASA/LROC's local equirectangular albedo preserves the recognisable maria
+  // and ray craters. Provenance and redistribution guidance live with the asset.
+  const texture = new THREE.TextureLoader().load("/assets/moon-color.jpg");
   texture.colorSpace = THREE.SRGBColorSpace;
-  texture.needsUpdate = true;
+  texture.anisotropy = 4;
   return texture;
 }
 
@@ -543,8 +522,10 @@ export function createAtmosphere(scene, renderer = null, options = {}) {
     new THREE.SphereGeometry(21.5, 48, 32),
     new THREE.MeshBasicMaterial({
       map: createMoonTexture(),
-      color: "#fff9e8",
-      toneMapped: false,
+      color: new THREE.Color().setRGB(3.1, 3.03, 2.83),
+      // Composer tone-maps once in OutputPass; direct Low/compatibility draws
+      // need this material to participate too, or bright maria clip to white.
+      toneMapped: true,
       fog: false,
     }),
   );
@@ -676,12 +657,13 @@ export function createAtmosphere(scene, renderer = null, options = {}) {
     quality = ["high", "balanced", "low"].includes(level) ? level : "balanced";
     const requestedResolution =
       quality === "high" ? 2048 : 1024;
-    const resolution = options.softwareRenderer
+    const compatibility = options.softwareRenderer && quality !== "high";
+    const resolution = compatibility
       ? Math.min(requestedResolution, 768)
       : requestedResolution;
     // mapSize is per cascade (the atlas is twice as wide). Shorter balanced
     // coverage retains crisp leaf shadows without allocating another large map.
-    sun.shadow.camera.far = options.softwareRenderer
+    sun.shadow.camera.far = compatibility
       ? 100
       : quality === "high" ? 160 : 110;
     if (sun.shadow.mapSize.x !== resolution) {
@@ -722,6 +704,10 @@ export function createAtmosphere(scene, renderer = null, options = {}) {
       camera.position.y + (currentKey === "city" ? 63 : 12),
       camera.position.z - 290,
     );
+    // Longitude zero (u=.5 on the map) faces the observer. Keep the lunar
+    // north pole upright as the follow camera moves through the world.
+    moon.lookAt(camera.position);
+    moon.rotateY(-Math.PI / 2);
     moonHalo.position.copy(moon.position);
   }
 
