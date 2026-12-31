@@ -48,7 +48,7 @@ const finishShader = {
 export function createRendering(renderer, scene, camera, softwareRenderer) {
   const target = new THREE.WebGLRenderTarget(1, 1, {
     type: THREE.HalfFloatType,
-    samples: 4,
+    samples: softwareRenderer ? 0 : 4,
   });
   const composer = new EffectComposer(renderer, target);
   const beauty = new RenderPass(scene, camera);
@@ -84,7 +84,8 @@ export function createRendering(renderer, scene, camera, softwareRenderer) {
     resize,
     render(time) {
       finish.uniforms.time.value = time;
-      if (currentQuality === "low") renderer.render(scene, camera);
+      if (currentQuality === "low" || softwareRenderer)
+        renderer.render(scene, camera);
       else composer.render();
     },
     get quality() {

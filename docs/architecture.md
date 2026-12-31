@@ -31,6 +31,8 @@ Vegetation uses repeated geometry and spatial batches so invisible sections can 
 
 Quality settings trade pixel density and expensive effects, rather than changing game rules. Test a rendering change in High and Low; some problems only appear with shadows or the postprocessing pipeline enabled. Keep color conversion in the intended output pass so HDR lighting and ordinary color textures are not converted twice.
 
+Hardware renderers use the compositor for High and Balanced, with a multisampled target and restrained bloom. Low uses the direct renderer. Detected software renderers also use direct rendering at every preset and cap shadow maps at 768 pixels to avoid expensive offscreen multisampling. Direct rendering retains the renderer's tone mapping and output color space. This compatibility path preserves scene geometry but changes effects and shadow fidelity.
+
 Color textures use sRGB; normal and roughness maps use linear data. Vegetation cutouts need a valid alpha channel and carefully chosen alpha testing. Oversized transparent cards can be expensive even when the triangle count is small. Add or replace files in `public/assets/` and update `sources.json` at the same time.
 
 The current static URLs assume deployment at the origin root. For a future subdirectory deployment, change the asset URL strategy and Vite base together, then check a built preview under that prefix.

@@ -4,6 +4,8 @@ A playable Three.js broom-flight game inspired by [this cinematic reference](htt
 
 The latest visual pass concentrates on the meadow and forest, dense vegetation, daylight lighting, and an articulated rider. The other chapters remain simpler. This is an independent reconstruction, with the fidelity limits described below.
 
+![The meadow, with dense vegetation, a cottage, a windmill, and the broom rider](docs/images/meadow-v2.jpg)
+
 ## Clone and run
 
 Use **Node.js 22.12 or newer** and npm. The `.nvmrc` selects Node 22 for people using nvm.
@@ -18,6 +20,8 @@ npm run dev
 Open **http://localhost:3000** in a browser with WebGL2 enabled. All runtime textures, generated vegetation cutouts, the daylight environment, and fonts are committed to this repository. A regular Git clone includes them; Git LFS and the reference video are not required.
 
 Choose **High** for the most detail, **Balanced** for a lighter rendering load, or **Low** for compatibility. The quality selector remembers your choice on that browser. You can also open `http://localhost:3000/?quality=high` to select a preset explicitly.
+
+Hardware acceleration is recommended. Detected software renderers keep the detailed scene but use lower-resolution shadows and skip postprocessing; their frame rate is not representative of a GPU-equipped machine.
 
 ## Controls
 
@@ -57,6 +61,7 @@ The checks cover keyboard/touch controls, chapter selection, pause, charm collec
 ## Project guide
 
 - [Architecture and validation](docs/architecture.md): module responsibilities, extension points, and visual-review steps.
+- [Rendered screenshots](docs/visual-review.md): checked-in meadow and forest views, with capture conditions and remaining visual gaps.
 - [Assets and provenance](docs/assets.md): included files, source licenses, and replacement guidance.
 - [Asset manifest](public/assets/sources.json): individual sources for the checked-in images and HDR environment.
 

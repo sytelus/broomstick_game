@@ -96,7 +96,7 @@ THREE.DefaultLoadingManager.onStart = () => {
 THREE.DefaultLoadingManager.onLoad = () => {
   texturesReady = true;
 };
-const atmosphere = createAtmosphere(scene, renderer),
+const atmosphere = createAtmosphere(scene, renderer, { softwareRenderer }),
   rider = createRider();
 scene.add(rider.group);
 Promise.resolve(atmosphere.ready).finally(() => {

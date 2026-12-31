@@ -364,7 +364,7 @@ function findSunDirection(texture) {
  * Pass a renderer to enable prefiltered HDR illumination. The gradient sky and
  * direct lights remain usable while the local HDR asset is loading.
  */
-export function createAtmosphere(scene, renderer = null) {
+export function createAtmosphere(scene, renderer = null, options = {}) {
   const sky = createSky();
   const stars = createStars();
   const radialTexture = createRadialTexture();
@@ -499,8 +499,11 @@ export function createAtmosphere(scene, renderer = null) {
 
   function setQuality(level) {
     quality = ["high", "balanced", "low"].includes(level) ? level : "balanced";
-    const resolution =
+    const requestedResolution =
       quality === "high" ? 2048 : quality === "balanced" ? 1536 : 1024;
+    const resolution = options.softwareRenderer
+      ? Math.min(requestedResolution, 768)
+      : requestedResolution;
     if (sun.shadow.mapSize.x !== resolution) {
       sun.shadow.mapSize.set(resolution, resolution);
       if (sun.shadow.map) {
