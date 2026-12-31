@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { createForest } from "./forest.js";
 import { createCloudSea } from "./clouds.js";
 import { createWetRoad } from "./wet-road.js";
+import { createCityFireworks } from "./city-fireworks.js";
 import {
   assetTexture,
   instanceField,
@@ -31,6 +32,37 @@ function rand(seed) {
     return n / 4294967296;
   };
 }
+function obstacleBox(id, x, y, z, width, height, depth, kind = "architecture") {
+  return {
+    id,
+    kind,
+    min: { x: x - width / 2, y: y - height / 2, z: z - depth / 2 },
+    max: { x: x + width / 2, y: y + height / 2, z: z + depth / 2 },
+  };
+}
+function orientedObstacle(id, x, y, z, width, height, depth, yaw, kind) {
+  const cosine = Math.abs(Math.cos(yaw)),
+    sine = Math.abs(Math.sin(yaw));
+  return obstacleBox(
+    id,
+    x,
+    y,
+    z,
+    width * cosine + depth * sine,
+    height,
+    depth * cosine + width * sine,
+    kind,
+  );
+}
+function moveObstacle(bounds, x, y, z, halfWidth, halfHeight, halfDepth) {
+  bounds.min.x = x - halfWidth;
+  bounds.max.x = x + halfWidth;
+  bounds.min.y = y - halfHeight;
+  bounds.max.y = y + halfHeight;
+  bounds.min.z = z - halfDepth;
+  bounds.max.z = z + halfDepth;
+}
+
 function mat(color, options = {}) {
   return new THREE.MeshStandardMaterial({ color, roughness: 0.85, ...options });
 }
@@ -372,6 +404,21 @@ function sea(group, y, dark = false, width = 1600, length = 1800) {
 function railway() {
   const group = new THREE.Group();
   group.name = "Steel trestle across the forest valley";
+  const obstacles = [
+    obstacleBox("railway-deck", 7, 18.1, -80, 14.6, 4.1, 460, "bridge"),
+  ];
+  const trainBounds = obstacleBox(
+    "steam-train",
+    8,
+    23.5,
+    120,
+    4.4,
+    6.2,
+    69,
+    "train",
+  );
+  trainBounds.dynamic = true;
+  obstacles.push(trainBounds);
   const b = batcher(group),
     random = rand(101);
   const iron = mat("#293333", { metalness: 0.72, roughness: 0.62 });
@@ -728,6 +775,17 @@ function railway() {
   return {
     group,
     colliders: [],
+    getObstacles: () => obstacles,
+    groundHeight(x, z) {
+      if (x > -0.25 && x < 14.3 && z > -310 && z < 150) return 20.1;
+      return (
+        -64 +
+        23 *
+          (0.5 * Math.sin(x * 0.035 + Math.cos(z * 0.025)) +
+            0.3 * Math.cos(z * 0.052) +
+            0.2 * Math.sin(x * 0.12 + z * 0.03))
+      );
+    },
     update(time, dt, player) {
       wind.value = time;
       const playerZ = Number.isFinite(player?.z) ? player.z : 85;
@@ -740,6 +798,15 @@ function railway() {
       previousPlayerZ = playerZ;
       const chapterTime = Math.max(0, time - chapterEpoch);
       train.position.z = trainOriginZ - chapterTime * 9.2;
+      moveObstacle(
+        trainBounds,
+        8,
+        23.5,
+        train.position.z + 27.5,
+        2.2,
+        3.1,
+        34.5,
+      );
       rods.position.y = Math.sin(time * 3.6) * 0.23;
       rods.position.z = Math.cos(time * 3.6) * 0.23;
       for (let i = 0; i < 24; i++) {
@@ -854,6 +921,7 @@ function makeSailboat(b, x, z, size, yaw, materials, y = 0.55) {
 function ocean() {
   const group = new THREE.Group();
   group.name = "Stratified coast and ocean liners";
+  const obstacles = [];
   const b = batcher(group),
     random = rand(313),
     updateWater = sea(group, 0);
@@ -1062,6 +1130,23 @@ function ocean() {
       }
   }
 
+  for (let z = 145; z > -345; z -= 20) {
+    const height = Math.max(cliffHeight(z - 10), cliffHeight(z + 10)) + 5;
+    const edge =
+      Math.max(cliffEdge(z - 10, 0), cliffEdge(z, 0), cliffEdge(z + 10, 0)) + 2;
+    obstacles.push(
+      obstacleBox(
+        `coastal-cliff-${z}`,
+        (edge - 230) / 2,
+        height / 2,
+        z,
+        edge + 230,
+        height,
+        20,
+        "cliff",
+      ),
+    );
+  }
   const boats = [],
     boatMaterials = {
       hull: navy,
@@ -1079,6 +1164,19 @@ function ocean() {
     const boat = makeSailboat(b, x, z, size, yaw, boatMaterials);
     group.add(boat);
     boats.push(boat);
+    obstacles.push(
+      orientedObstacle(
+        `sailboat-${boats.length}`,
+        x,
+        size * 2.5,
+        z,
+        size * 1.2,
+        size * 5,
+        size * 3.9,
+        yaw,
+        "boat",
+      ),
+    );
   }
 
   // Cruise ship: shaped hull, stacked balcony decks, lifeboats and bridge wings.
@@ -1251,6 +1349,19 @@ function ocean() {
   liner.position.set(46, 0, -88);
   liner.rotation.y = -0.12;
   group.add(liner);
+  obstacles.push(
+    orientedObstacle(
+      "cruise-liner",
+      46,
+      16.5,
+      -88,
+      22.5,
+      33,
+      97,
+      -0.12,
+      "ship",
+    ),
+  );
 
   const cargo = new THREE.Group(),
     c = batcher(cargo);
@@ -1301,10 +1412,27 @@ function ocean() {
   cargo.position.set(116, 0, -205);
   cargo.rotation.y = 0.25;
   group.add(cargo);
+  obstacles.push(
+    orientedObstacle(
+      "container-ship",
+      116,
+      13.5,
+      -205,
+      20,
+      27,
+      113,
+      0.25,
+      "ship",
+    ),
+  );
   b.finish();
   return {
     group,
     colliders: [],
+    getObstacles: () => obstacles,
+    groundHeight(x, z) {
+      return x < cliffEdge(z, cliffHeight(z)) ? plateauHeight(x, z) : 0;
+    },
     update(time) {
       updateWater(time);
       boats.forEach((boat, index) => {
@@ -1317,9 +1445,109 @@ function ocean() {
   };
 }
 
+function createRacePortal() {
+  const r = rand(735);
+  // A layered spiral tunnel, with thousands of fine sparks, closes the route.
+  // Its center stays transparent so the rider can fly through without a wall.
+  const portal = new THREE.Group();
+  portal.name = "Golden spiral passage";
+  portal.position.set(0, 14, -235);
+  const portalUniforms = { uTime: { value: 0 }, uReveal: { value: 0 } };
+  portal.visible = false;
+  const portalMaterial = new THREE.ShaderMaterial({
+    uniforms: portalUniforms,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.NormalBlending,
+    vertexShader: `varying vec2 vUv; void main() { vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+    fragmentShader: `varying vec2 vUv; uniform float uTime; uniform float uReveal;
+      void main() {
+        vec2 p=(vUv-.5)*2.; float radius=length(p); float angle=atan(p.y,p.x);
+        float ring=exp(-pow((radius-.68)*5.,2.));
+        float spiral=pow(max(0.,sin(angle*5.+radius*19.-uTime*2.)),5.);
+        float fine=pow(max(0.,sin(angle*37.-radius*46.+uTime*3.)),22.);
+        float alpha=ring*(spiral*.45+fine*.55)*smoothstep(.18,.34,radius)*(1.-smoothstep(.91,1.,radius));
+        gl_FragColor=vec4(vec3(.95, .32+spiral*.08, .018+fine*.025),alpha*.82*uReveal);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+  for (let layer = 0; layer < 6; layer++) {
+    const disc = new THREE.Mesh(
+      new THREE.PlaneGeometry(32, 32),
+      portalMaterial,
+    );
+    disc.position.z = -layer * 3;
+    disc.rotation.z = layer * 0.65;
+    disc.scale.setScalar(1 - layer * 0.085);
+    portal.add(disc);
+  }
+  const sparkPositions = [],
+    sparkColors = [];
+  for (let spark = 0; spark < 2600; spark++) {
+    const angle = r() * Math.PI * 2,
+      radius = 8 + Math.pow(r(), 2) * 9;
+    sparkPositions.push(
+      Math.cos(angle) * radius,
+      Math.sin(angle) * radius,
+      -r() * 12,
+    );
+    sparkColors.push(1, 0.3 + r() * 0.2, 0.02 + r() * 0.07);
+  }
+  const sparkGeometry = new THREE.BufferGeometry();
+  sparkGeometry.setAttribute(
+    "position",
+    new THREE.Float32BufferAttribute(sparkPositions, 3),
+  );
+  sparkGeometry.setAttribute(
+    "color",
+    new THREE.Float32BufferAttribute(sparkColors, 3),
+  );
+  const sparks = new THREE.Points(
+    sparkGeometry,
+    new THREE.PointsMaterial({
+      color: "#ffd281",
+      size: 0.07,
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.8,
+      depthWrite: false,
+      blending: THREE.NormalBlending,
+    }),
+  );
+  portal.add(sparks);
+
+  return {
+    group: portal,
+    update(time, player) {
+      portalUniforms.uTime.value = time;
+      const reveal = THREE.MathUtils.clamp(
+        (-145 - (player?.z ?? 100)) / 40,
+        0,
+        1,
+      );
+      portalUniforms.uReveal.value = reveal;
+      portal.visible = reveal > 0.001;
+      sparks.material.opacity = reveal * 0.72;
+      sparks.rotation.z = time * 0.16;
+    },
+    dispose() {
+      portal.traverse((object) => {
+        if (object.geometry) object.geometry.dispose();
+      });
+      portalMaterial.dispose();
+      sparks.material.dispose();
+    },
+  };
+}
+
 function nightCity(options = {}) {
+  const variant = options.variant === "race" ? "race" : "city";
+  const isRace = variant === "race";
   const group = new THREE.Group();
-  group.name = "Moonlit harbor";
+  group.name = isRace ? "Moonlit street race" : "Harbor skyline and fireworks";
+  const obstacles = [];
   const b = batcher(group),
     r = rand(509),
     updateWater = sea(group, -1, true);
@@ -1387,6 +1615,17 @@ function nightCity(options = {}) {
       depth,
     );
     b.add("box", trim, x, height, z, width + 0.7, 0.55, depth + 0.7);
+    obstacles.push(
+      obstacleBox(
+        `waterfront-building-${i}`,
+        x,
+        (height + 5) / 2,
+        z,
+        width + 1.1,
+        height + 5,
+        depth + 1.1,
+      ),
+    );
     b.add(
       roofGeometry,
       i % 2 ? roof : slate,
@@ -1650,6 +1889,17 @@ function nightCity(options = {}) {
       height = 22 + r() * 76;
     const material = towerFacade[tower % towerFacade.length];
     b.add("box", material, x, base + height * 0.5, z, width, height, depth);
+    obstacles.push(
+      obstacleBox(
+        `skyline-tower-${tower}`,
+        x,
+        base + (height + 4) / 2,
+        z,
+        width,
+        height + 4,
+        depth,
+      ),
+    );
     b.add(
       "box",
       material,
@@ -1739,9 +1989,75 @@ function nightCity(options = {}) {
   for (let z = 120; z > -300; z -= 10)
     b.add("box", white, 0, -0.1, z, 0.12, 0.02, 3);
   for (const z of [54, -86, -220]) {
-    for (const x of [-9, 9]) b.add("cyl", slate, x, 6, z, 0.17, 12, 0.17);
-    b.add("box", slate, 0, 12, z, 18, 0.4, 0.5);
-    b.add("box", gold, 0, 12, z + 0.3, 7, 0.2, 0.05);
+    const height = z === -220 ? 26 : 12;
+    for (const x of [-9, 9]) {
+      b.add("cyl", slate, x, height / 2, z, 0.17, height, 0.17);
+      obstacles.push(
+        obstacleBox(
+          `gantry-post-${x}-${z}`,
+          x,
+          height / 2,
+          z,
+          0.45,
+          height,
+          0.45,
+          "gantry",
+        ),
+      );
+    }
+    b.add("box", slate, 0, height, z, 18, 0.4, 0.5);
+    b.add("box", gold, 0, height, z + 0.3, 7, 0.2, 0.05);
+    obstacles.push(
+      obstacleBox(`gantry-crossbar-${z}`, 0, height, z, 18, 0.6, 0.8, "gantry"),
+    );
+  }
+  for (const side of [-1, 1]) {
+    obstacles.push(
+      obstacleBox(
+        `race-barrier-${side}`,
+        side * 9.7,
+        1.4,
+        -80,
+        0.45,
+        2.8,
+        440,
+        "barrier",
+      ),
+    );
+  }
+  if (isRace) {
+    // Start boxes, rubbered-in braking lanes and a visible finish stripe make
+    // the close-to-ground chapter read as a race rather than another flyover.
+    for (let row = 0; row < 7; row++)
+      for (const lane of [-1, 0, 1]) {
+        const x = lane * 3.4,
+          z = 115 - row * 8 - (lane + 1) * 2;
+        b.add("box", white, x, -0.075, z, 2.5, 0.025, 0.11);
+        for (const edge of [-1, 1])
+          b.add(
+            "box",
+            white,
+            x + edge * 1.25,
+            -0.075,
+            z + 0.8,
+            0.1,
+            0.025,
+            1.7,
+          );
+      }
+    for (let row = 0; row < 3; row++)
+      for (let square = 0; square < 20; square++) {
+        b.add(
+          "box",
+          (row + square) % 2 ? white : black,
+          -8 + square * 0.8,
+          -0.075,
+          -228 + row * 0.8,
+          0.8,
+          0.025,
+          0.8,
+        );
+      }
   }
   // Dense marina berths share hull geometry and instanced deck fittings.
   const yachtHull = hullGeometry(4.2, 15, 1.7);
@@ -1778,6 +2094,7 @@ function nightCity(options = {}) {
       lightPositions.push([x, 6.1, z]);
     }
   }
+  obstacles.push(obstacleBox("harbor-clock-tower", 37, 29, -168, 13, 58, 13));
   // A clock tower on the waterfront anchors the skyline.
   b.add("box", facade[2], 37, 21, -168, 10, 42, 10);
   b.add("box", trim, 37, 37, -168, 12, 0.6, 12);
@@ -1795,6 +2112,7 @@ function nightCity(options = {}) {
   });
   group.add(glows);
   const cars = [],
+    carBounds = [],
     tire = new THREE.CylinderGeometry(1, 1, 1, 24);
   const paints = [
     "#db303c",
@@ -1808,7 +2126,7 @@ function nightCity(options = {}) {
     emissive: "#ff1308",
     emissiveIntensity: 5,
   });
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < (isRace ? 18 : 6); i++) {
     const car = new THREE.Group(),
       c = batcher(car);
     const paint = mat(paints[i % paints.length], {
@@ -1892,6 +2210,18 @@ function nightCity(options = {}) {
     car.position.set(((i % 3) - 1) * 3.4, 0.15, 90 - i * 25);
     group.add(car);
     cars.push(car);
+    const bounds = obstacleBox(
+      `race-car-${i}`,
+      car.position.x,
+      0.9,
+      car.position.z,
+      3,
+      1.6,
+      5.3,
+      "car",
+    );
+    bounds.dynamic = true;
+    carBounds.push(bounds);
   }
   const balloons = [];
   for (let i = 0; i < 8; i++) {
@@ -1950,104 +2280,72 @@ function nightCity(options = {}) {
     group.add(balloon);
     balloons.push({ group: balloon, y: balloon.position.y, p: r() * 6 });
   }
-  // A layered spiral tunnel, with thousands of fine sparks, closes the route.
-  // Its center stays transparent so the rider can fly through without a wall.
-  const portal = new THREE.Group();
-  portal.name = "Golden spiral passage";
-  portal.position.set(0, 18, -173);
-  const portalUniforms = { uTime: { value: 0 }, uReveal: { value: 0 } };
-  portal.visible = false;
-  const portalMaterial = new THREE.ShaderMaterial({
-    uniforms: portalUniforms,
-    transparent: true,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-    blending: THREE.NormalBlending,
-    vertexShader: `varying vec2 vUv; void main() { vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
-    fragmentShader: `varying vec2 vUv; uniform float uTime; uniform float uReveal;
-      void main() {
-        vec2 p=(vUv-.5)*2.; float radius=length(p); float angle=atan(p.y,p.x);
-        float ring=exp(-pow((radius-.68)*5.,2.));
-        float spiral=pow(max(0.,sin(angle*5.+radius*19.-uTime*2.)),5.);
-        float fine=pow(max(0.,sin(angle*37.-radius*46.+uTime*3.)),22.);
-        float alpha=ring*(spiral*.45+fine*.55)*smoothstep(.18,.34,radius)*(1.-smoothstep(.91,1.,radius));
-        gl_FragColor=vec4(vec3(.95, .32+spiral*.08, .018+fine*.025),alpha*.82*uReveal);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-      }`,
-  });
-  for (let layer = 0; layer < 6; layer++) {
-    const disc = new THREE.Mesh(
-      new THREE.PlaneGeometry(32, 32),
-      portalMaterial,
-    );
-    disc.position.z = -layer * 3;
-    disc.rotation.z = layer * 0.65;
-    disc.scale.setScalar(1 - layer * 0.085);
-    portal.add(disc);
-  }
-  const sparkPositions = [],
-    sparkColors = [];
-  for (let spark = 0; spark < 2600; spark++) {
-    const angle = r() * Math.PI * 2,
-      radius = 8 + Math.pow(r(), 2) * 9;
-    sparkPositions.push(
-      Math.cos(angle) * radius,
-      Math.sin(angle) * radius,
-      -r() * 12,
-    );
-    sparkColors.push(1, 0.3 + r() * 0.2, 0.02 + r() * 0.07);
-  }
-  const sparkGeometry = new THREE.BufferGeometry();
-  sparkGeometry.setAttribute(
-    "position",
-    new THREE.Float32BufferAttribute(sparkPositions, 3),
-  );
-  sparkGeometry.setAttribute(
-    "color",
-    new THREE.Float32BufferAttribute(sparkColors, 3),
-  );
-  const sparks = new THREE.Points(
-    sparkGeometry,
-    new THREE.PointsMaterial({
-      color: "#ffd281",
-      size: 0.07,
-      vertexColors: true,
-      transparent: true,
-      opacity: 0.8,
-      depthWrite: false,
-      blending: THREE.NormalBlending,
-    }),
-  );
-  portal.add(sparks);
-  group.add(portal);
+  const fireworks = createCityFireworks({ ...options, variant });
+  group.add(fireworks.group);
+  const portal = isRace ? createRacePortal() : null;
+  if (portal) group.add(portal.group);
+  const allObstacles = [...obstacles, ...carBounds];
+  let chapterEpoch = null;
+  let previousPlayerZ = null;
   return {
     group,
     colliders: [],
-    setQuality: wetRoad.setQuality,
-    dispose: wetRoad.dispose,
+    getObstacles: () => allObstacles,
+    groundHeight: () => 0,
+    setQuality(quality) {
+      wetRoad.setQuality(quality);
+      fireworks.setQuality(quality);
+    },
+    dispose() {
+      wetRoad.dispose();
+      fireworks.dispose();
+      portal?.dispose();
+    },
     update(time, dt, player) {
+      const playerZ = Number.isFinite(player?.z) ? player.z : 85;
+      if (
+        chapterEpoch === null ||
+        time < chapterEpoch ||
+        (previousPlayerZ !== null && playerZ - previousPlayerZ > 30)
+      )
+        chapterEpoch = time;
+      previousPlayerZ = playerZ;
+      const localTime = Math.max(0, time - chapterEpoch);
       updateWater(time);
-      portalUniforms.uTime.value = time;
-      const reveal = THREE.MathUtils.clamp(
-        (-80 - (player?.z ?? 100)) / 35,
-        0,
-        1,
-      );
-      portalUniforms.uReveal.value = reveal;
-      portal.visible = reveal > 0.001;
-      sparks.material.opacity = reveal * 0.72;
-      sparks.rotation.z = time * 0.16;
+      fireworks.update(localTime);
+      portal?.update(localTime, player);
       cars.forEach((car, i) => {
-        car.position.z = 135 - ((time * (12 + i) + i * 71) % 440);
+        const speed = isRace ? 9.4 + (i % 6) * 1.05 : 7 + (i % 3) * 1.4;
+        const phase = (localTime * 0.065 + i * 0.171) % 1;
+        const change =
+          THREE.MathUtils.smoothstep(phase, 0.12, 0.3) -
+          THREE.MathUtils.smoothstep(phase, 0.64, 0.82);
+        const lane = (i % 3) - 1,
+          nextLane = ((i + 1) % 3) - 1;
+        car.position.x = (lane + (nextLane - lane) * change) * 3.4;
+        car.position.z =
+          128 - ((localTime * speed + i * (isRace ? 23.4 : 67)) % 468);
+        car.rotation.y =
+          Math.sin(phase * Math.PI * 2) * (nextLane - lane) * 0.025;
+        moveObstacle(
+          carBounds[i],
+          car.position.x,
+          0.9,
+          car.position.z,
+          1.5,
+          0.8,
+          2.65,
+        );
       });
-      balloons.forEach((v) => {
-        v.group.position.y = v.y + Math.sin(time * 0.28 + v.p) * 1.2;
-        v.group.rotation.z = Math.sin(time * 0.15 + v.p) * 0.025;
+      balloons.forEach((balloon) => {
+        balloon.group.position.y =
+          balloon.y + Math.sin(time * 0.28 + balloon.p) * 1.2;
+        balloon.group.rotation.z = Math.sin(time * 0.15 + balloon.p) * 0.025;
       });
     },
   };
 }
+
 const matLightPool = new THREE.MeshBasicMaterial({
   color: "#d4b579",
   transparent: true,
@@ -2055,11 +2353,26 @@ const matLightPool = new THREE.MeshBasicMaterial({
   depthWrite: false,
 });
 
-export function createChapter(index, options = {}) {
-  if (index === 1) return railway();
-  if (index === 2) return createForest();
-  if (index === 3) return ocean();
-  if (index === 4) return createCloudSea(options);
-  if (index === 5) return nightCity(options);
-  return { group: new THREE.Group(), colliders: [], update() {} };
+export function createChapter(key, options = {}) {
+  const legacyKeys = {
+    1: "railway",
+    2: "forest",
+    3: "coast",
+    4: "clouds",
+    5: "city",
+  };
+  const chapter = typeof key === "number" ? legacyKeys[key] : key;
+  if (chapter === "railway") return railway();
+  if (chapter === "forest") return createForest();
+  if (chapter === "coast") return ocean();
+  if (chapter === "clouds") return createCloudSea(options);
+  if (chapter === "city") return nightCity({ ...options, variant: "city" });
+  if (chapter === "race") return nightCity({ ...options, variant: "race" });
+  return {
+    group: new THREE.Group(),
+    colliders: [],
+    groundHeight: () => 0,
+    getObstacles: () => [],
+    update() {},
+  };
 }

@@ -1,51 +1,79 @@
-# Rendered review · iteration 3
+# Rendered review · complete journey
 
-These are actual 1280 × 720 browser renders of the application, captured with High quality and the **full rendering pipeline**. Chromium used SwiftShader; `render=full` explicitly enabled the normal High compositor, shadows, and cloud sampling. These images validate rendered output, not hardware frame rate. Adjacent JSON files record each camera and rendering path.
+The ten chapters cover every distinct environment observed in the full reference clip. See the [coverage audit and game rules](environments.md) for timestamps, playable extensions and completion conditions. This is environment coverage, **not a claim of exact visual parity**.
 
-The [reference-matching guide](fidelity.md) documents repeatable captures and comparison landmarks. Exact visual parity has not been established.
+These are actual 1280 × 720 browser renders captured in High quality using the full rendering pipeline. Chromium used SwiftShader; the adjacent JSON files record the camera, chapter and rendering settings. These validate visual output, not hardware frame rate. Source assets, shaders and all generated scenery are local to the repository.
 
-## Meadow
+## 1 · Meadow
 
-![Meadow flight](images/v3/meadow.jpg)
+![Meadow flight](images/v4/meadow.jpg)
 
-Curved grass blades replace the flat ground cards. Smaller varied flowers, layered shrubs, weathered fences, individual roof tiles, and forested ridges improve the composition. The follow camera places the courier and cottage closer to the opening reference frame. Plant distribution, terrain, and building details still differ.
+Dense curved grass, varied flowers, cottage, windmill, laundry, grazing cattle and wooded ridges establish the departure. The route continues for 300m. Terrain and vegetation placement remain reconstructed.
 
-## Railway
+## 2 · Railway
 
-![Railway flight](images/v3/railway.jpg)
+![Railway flight](images/v4/railway.jpg)
 
-A steel lattice trestle spans the wooded valley. The locomotive starts beside the rider and moves independently, with wheel rods and steam. Train proportions, valley geometry, and the camera trajectory remain reconstructed.
+The steam train runs independently beside a lattice trestle over a wooded valley. A 320m route provides a bridge-side dive and climb. Collision bounds cover the solid bridge/train structures.
 
-## Forest
+## 3 · Whispering woods
 
-![Forest flight](images/v3/forest.jpg)
+![Forest flight](images/v4/forest.jpg)
 
-Continuous spline trunks and flowing roots replace segmented tree shapes. The ground uses real grass and fern geometry, moss, and leaf litter; there is no flat colored lane. Blue atmospheric depth and sparse luminous insects support the reference's forest mood. The original forest layout is not reproduced exactly.
+Continuous trunks and roots, textured terrain, ferns, grass and luminous wings fill a 320m enclosed forest route.
 
-## Coast
+## 4 · Flowering highlands
 
-![Coastal flight](images/v3/coast.jpg)
+![Flowering highlands](images/v4/highlands.jpg)
 
-Water uses a filtered directional wave spectrum, reflections, and irregular foam. Joined cliffs, a coastal village, larger ships, glazing, deck railings, and rigged sailboats replace the earlier simple scene. The cliff forms and ship assets remain visibly procedural.
+The previously missing open flower hills are now a full 320m chapter: pink flowering banks, winding track, rocks, tree belts and layered ridges. Fine vegetation carries the close view; textured terrain supports the distance.
 
-## Clouds
+## 5 · Coast
 
-![Cloud-sea flight](images/v3/clouds.jpg)
+![Coastal flight](images/v4/coast.jpg)
 
-A bounded 3D density field replaces solid cloud stacks. Raymarching provides soft silhouettes, depth shading, gaps, and taller distant billows. The reference's exact weather field, sun position, and moving cloud composition are not available.
+Cliffs, coastal village, sea stacks, large ships and rigged sailboats frame a 360m route. The ships and cliff forms remain procedural reconstructions.
 
-## City
+## 6 · Storm
 
-![City flight](images/v3/city.jpg)
+![Storm crossing](images/v4/storm.jpg)
 
-The city adds facade details, rooftops, marina boats, racecars, barriers, balloons, a late golden portal, and softened planar reflections on wet asphalt. A higher opening camera descends toward street level in cinematic mode. Architecture, street layout, and lighting still need authored reference-matched assets for literal parity.
+Dark rolling water, heavy rain, low volumetric cloud, distant lightning and gentle crosswinds form the missing 340m weather crossing. The storm disables the sunny HDR background. Wave-height checks keep the broom above the surface.
 
-![City street-level flight and the late portal reveal](images/v3/street/city.jpg)
+## 7 · Cloud ocean
 
-This additional pose uses travel 190m and altitude 8m to check the racing section and portal reveal.
+![Cloud ocean](images/v4/clouds.jpg)
 
-## Character and motion
+The 340m route rises above the weather through soft volumetric billows. A passing passenger jet and contrails recreate the cloud sequence's prominent moving landmark.
 
-The courier now has softer cel shading, a textured canvas bag, attached pocket/bow outlines, a curved bob, an asymmetric wind-driven dress, bent seated limbs, and a sweeping straw fan. Camera paths include chapter-specific dives and climbs. Facial proportions, cloth behavior, and animation remain procedural approximations rather than the original rig and clips.
+![Airliner passing above the clouds](images/v4/flyby/clouds.jpg)
 
-Earlier screenshots remain under `images/*-v2.jpg` as a record of the previous iteration. They used the software compatibility path and a different viewport, so they are qualitative history rather than pixel-aligned benchmarks.
+The flyby capture uses travel180m, altitude30m and time20s.
+
+## 8 · Moonlit harbor
+
+![Moonlit harbor](images/v4/city.jpg)
+
+Skyline, marina, rooftops, balloons and airborne fireworks now have their own 320m overflight, with no prematurely visible portal.
+
+## 9 · Midnight circuit
+
+![Midnight circuit](images/v4/race.jpg)
+
+A separate 320m street race has overtaking traffic, starting grid, floodlights, barriers, wet reflections and fireworks. The late golden portal requires the player to line up near 14m altitude before proceeding home.
+
+## 10 · Homecoming
+
+![Moonlit countryside](images/v4/homecoming.jpg)
+
+The portal leads into a 280m rural descent with hills, hedges, villages and a familiar cottage.
+
+![Final cottage approach](images/v4/arrival/homecoming.jpg)
+
+The final approach is marked by lanterns and a visible landing circle. The returning windmill and laundry tie the ending to the opening countryside. Manual flight ends when the player centers the broom over the circle and descends below 6m.
+
+## Remaining visual work
+
+The game now has all visible settings and a playable beginning-to-end loop. Character animation, exact terrain/architecture, original camera motion and asset fidelity still differ from the video. Hardware performance needs separate testing; software-rendered screenshots do not establish a frame-rate target.
+
+Historical iterations remain in `images/v3/` and `images/*-v2.jpg`. V3 used a six-chapter index order; current review URLs should use stable names such as `chapter=storm`.

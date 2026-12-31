@@ -1,0 +1,45 @@
+{
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "state": {
+    "mode": "play",
+    "chapter": 8,
+    "chapterId": "race",
+    "chapterLength": 320,
+    "chapterCount": 10,
+    "completed": [],
+    "elapsed": 0,
+    "bumps": 0,
+    "cachedWorlds": 1,
+    "travel": 0,
+    "time": 1.5,
+    "x": 0,
+    "y": 5,
+    "speed": 9.5,
+    "paused": true,
+    "collected": 0,
+    "drawCalls": 545,
+    "triangles": 1839803,
+    "quality": "high",
+    "review": true,
+    "softwareRenderer": true,
+    "compatibilityRendering": false,
+    "charmsVisible": false,
+    "pixelRatio": 1,
+    "camera": {
+      "position": [
+        0,
+        7.8,
+        94.8
+      ],
+      "target": [
+        0,
+        5.8,
+        66
+      ],
+      "fov": 61
+    }
+  }
+}

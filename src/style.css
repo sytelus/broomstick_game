@@ -1542,3 +1542,21 @@ kbd {
     gap: 5px;
   }
 }
+
+/* Journey objectives stay readable without crowding the flight controls. */
+#continue { display: block; margin-top: 10px; font-size: 12px; }
+#continue[hidden] { display: none; }
+.mission { margin-top: 16px; max-width: 340px; }
+.location .mission p { font-size: 11px; line-height: 1.6; opacity: .92; }
+#waypoint { display: block; margin-top: 6px; font-size: 11px; font-weight: 500; color: #ffdf9a; }
+.chapter-record { font-size: 9px; line-height: 1.5; color: #526957; }
+.chapter-grid > button:nth-child(7) { background: #e7e1f0; }
+.chapter-grid > button:nth-child(8) { background: #dce2ef; }
+.chapter-grid > button:nth-child(9) { background: #e9dfd3; }
+.chapter-grid > button:nth-child(10) { background: #dce5d9; }
+@media (max-width: 700px) {
+  .mission { max-width: 230px; margin-top: 10px; }
+  .location .mission p { display: none; }
+  #waypoint { max-width: 230px; font-size: 10px; line-height: 1.5; }
+  #continue { max-width: 270px; font-size: 10px; }
+}

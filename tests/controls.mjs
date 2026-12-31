@@ -86,7 +86,9 @@ try {
     await page.locator('.close-help').click();
     assert(!(await state()).paused);
   });
-  for (let chapter = 0; chapter < 6; chapter++) {
+  const chapterCount = (await state()).chapterCount;
+  assert.equal(chapterCount, 10);
+  for (let chapter = 0; chapter < chapterCount; chapter++) {
     await test.check(`select chapter ${chapter + 1}`, async () => {
       await page.locator('#chapter-menu').click();
       await page.locator('.chapter-card').nth(chapter).click();
@@ -95,6 +97,7 @@ try {
       const current = await state();
       assert(!current.paused);
       assert.equal(current.mode, 'play');
+      assert(current.cachedWorlds <= 2, 'Scenery cache must stay bounded');
     });
   }
   await test.check('pause keyboard and escape', async () => {

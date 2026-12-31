@@ -3,10 +3,11 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "@playwright/test";
 import { createServer } from "vite";
+import { CHAPTERS } from "../src/campaign.js";
 
 // Small, opt-in real-render captures. No frame recording or GPU stubs.
 const root = fileURLToPath(new URL("../", import.meta.url));
-const names = ["meadow", "railway", "forest", "coast", "clouds", "city"];
+const names = CHAPTERS.map(chapter => chapter.id);
 const selected = process.argv.slice(2);
 const chapters = selected.length
   ? selected.map((name) => names.indexOf(name))

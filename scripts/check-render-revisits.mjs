@@ -1,0 +1,36 @@
+import { chromium } from '@playwright/test';
+import { createServer } from 'vite';
+import { fileURLToPath } from 'node:url';
+
+// Opt-in real GPU draws verify that evicted/recreated scenery still renders.
+// This is deliberately separate from the inexpensive functional suite.
+const projectRoot = fileURLToPath(new URL('../', import.meta.url));
+const server = await createServer({ root: projectRoot, server: { host:'127.0.0.1',port:4176,strictPort:true,hmr:false }, logLevel:'warn' });
+await server.listen();
+let browser;
+try {
+  browser=await chromium.launch({...(process.env.CHROMIUM_PATH ? {executablePath:process.env.CHROMIUM_PATH} : {}),headless:true,args:['--enable-unsafe-swiftshader']});
+  const page=await browser.newPage({viewport:{width:800,height:450},deviceScaleFactor:.6});
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('console',m=>{if(m.type()==='error') errors.push(m.text());});
+  page.setDefaultTimeout(180000);
+  await page.goto('http://127.0.0.1:4176/?quality=low',{waitUntil:'networkidle'});
+  await page.waitForFunction(()=>document.documentElement.dataset.ready==='true');
+  await page.evaluate(()=>window.__flight.freezeFrame());
+  for (const index of [4,5,0,5,7,0]) {
+    await page.locator(index===4?'#explore':'#chapter-menu').click();
+    await page.locator('.chapter-card').nth(index).click();
+    await page.waitForLoadState('networkidle');
+    await page.evaluate(async()=>{
+      window.__flight.resumeFrames();
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      window.__flight.freezeFrame();
+    });
+    const state=await page.evaluate(()=>window.__flight.getState());
+    if (!state.drawCalls || state.cachedWorlds>2) throw Error('Invalid rendered state');
+    console.log(`Real render revisit: ${state.chapterId}, ${state.drawCalls} draws, ${state.cachedWorlds} cached`);
+  }
+  if(errors.length) throw Error(errors.join('\n'));
+  console.log('PASS actual WebGL draws across scenery eviction and revisits; zero browser errors');
+} finally {await browser?.close();await server.close();}

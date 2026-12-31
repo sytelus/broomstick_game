@@ -1,0 +1,45 @@
+{
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "state": {
+    "mode": "play",
+    "chapter": 1,
+    "chapterId": "railway",
+    "chapterLength": 320,
+    "chapterCount": 10,
+    "completed": [],
+    "elapsed": 0,
+    "bumps": 0,
+    "cachedWorlds": 1,
+    "travel": 0,
+    "time": 1.5,
+    "x": 0,
+    "y": 23,
+    "speed": 9.5,
+    "paused": true,
+    "collected": 0,
+    "drawCalls": 173,
+    "triangles": 798181,
+    "quality": "high",
+    "review": true,
+    "softwareRenderer": true,
+    "compatibilityRendering": false,
+    "charmsVisible": false,
+    "pixelRatio": 1,
+    "camera": {
+      "position": [
+        0,
+        27.7,
+        95.5
+      ],
+      "target": [
+        0,
+        21,
+        71
+      ],
+      "fov": 58
+    }
+  }
+}

@@ -6,55 +6,20 @@ import { createChapter } from "./chapters.js";
 import { createAtmosphere } from "./atmosphere.js";
 import { createRendering, QUALITY_PRESETS } from "./rendering.js";
 import { cinematicPose, CAMERA_PROFILES } from "./flight-path.js";
+import {
+  CHAPTERS as chapters, TOTAL_CHARMS, START_Z, charmRoute,
+  journeyProgress, intersectsObstacle, intersectsSphere,
+} from "./campaign.js";
+import { SAVE_KEY, parseProgress, serializeProgress } from "./progress.js";
+import { disposeWorld } from "./world-resources.js";
+import { createHighlands } from "./highlands.js";
+import { createHomecoming } from "./homecoming.js";
+import { createStorm } from "./storm.js";
 const $ = (id) => document.getElementById(id);
 const parameters = new URLSearchParams(location.search);
 // Review mode freezes a reproducible real render after all local assets load.
 // It never replaces the WebGL draw calls used by ordinary visual comparisons.
 const reviewMode = parameters.get("review") === "1";
-const chapters = [
-  {
-    name: "The meadow",
-    subtitle: "Every adventure starts close to home.",
-    tag: "Wildflowers & warm breezes",
-    symbol: "❀",
-    alt: 2.7,
-  },
-  {
-    name: "The old railway",
-    subtitle: "Race the steam. Follow the valley.",
-    tag: "A little race with the train",
-    symbol: "⌁",
-    alt: 23,
-  },
-  {
-    name: "The whispering woods",
-    subtitle: "There is magic between the trees.",
-    tag: "A forest full of secrets",
-    symbol: "♧",
-    alt: 7,
-  },
-  {
-    name: "Beyond the coast",
-    subtitle: "Salt in the air. Nothing but possibility.",
-    tag: "The sea is calling",
-    symbol: "≈",
-    alt: 24,
-  },
-  {
-    name: "An ocean of clouds",
-    subtitle: "Somewhere between a daydream and the sky.",
-    tag: "Above it all",
-    symbol: "☁",
-    alt: 30,
-  },
-  {
-    name: "Midnight delivery",
-    subtitle: "A thousand lights to guide you home.",
-    tag: "The city after dark",
-    symbol: "☾",
-    alt: 44,
-  },
-];
 let renderer;
 try {
   renderer = new THREE.WebGLRenderer({
@@ -152,12 +117,29 @@ const state = {
   vy: 0,
   speed: 0,
   collected: new Set(),
+  completed: new Set(),
+  elapsed: 0,
+  bumps: 0,
   paused: false,
   transition: false,
   bank: 0,
   pitch: 0,
   time: 0,
 };
+let transitionVersion = 0;
+let saveElapsed = 0;
+let savedProgress = null;
+try { savedProgress = parseProgress(localStorage.getItem(SAVE_KEY)); } catch {}
+// The welcome map must show and preserve saved records even when the player
+// chooses a chapter directly instead of using Continue.
+function restoreRecords(save) {
+  if (!save) return;
+  state.collected = new Set(save.collected);
+  state.completed = new Set(save.completed);
+  state.elapsed = save.elapsed;
+  state.bumps = save.bumps;
+}
+restoreRecords(savedProgress);
 const keys = new Set();
 let touchX = 0,
   touchY = 0,
@@ -212,12 +194,10 @@ function sparkle(x, y, z, n = 18) {
 function setupRings() {
   rings.clear();
   ringData = [];
-  const alt = chapters[state.chapter].alt;
-  for (let i = 0; i < 4; i++) {
+  for (const waypoint of charmRoute(state.chapter)) {
     const group = new THREE.Group();
-    const x = [0, -4, 5, 0][i],
-      y = alt + [1.1, 3, 5, 1.1][i],
-      z = 35 - i * 58;
+    const { x, z, id } = waypoint;
+    const y = Math.max(waypoint.y, (environment.groundHeight?.(x, z) || 0) + 3);
     group.position.set(x, y, z);
     const ring = new THREE.Mesh(ringGeo, gold);
     group.add(ring);
@@ -231,7 +211,6 @@ function setupRings() {
       group.add(dot);
     }
     rings.add(group);
-    const id = state.chapter * 4 + i;
     group.visible = !state.collected.has(id);
     ringData.push({
       group,
@@ -245,6 +224,11 @@ function setupRings() {
   }
 }
 function setChapter(index) {
+  // Invalidate delayed fades when the player restarts or selects another chapter.
+  transitionVersion++;
+  state.transition = false;
+  $("transition").classList.remove("active");
+  const chapter = chapters[index];
   state.chapter = index;
   state.travel = 0;
   state.x = 0;
@@ -254,27 +238,44 @@ function setChapter(index) {
   state.speed = 0;
   renderer.shadowMap.needsUpdate = true;
   if (environment) scene.remove(environment.group);
-  if (!worlds.has(index))
-    worlds.set(
-      index,
-      index === 0
-        ? createMeadow()
-        : createChapter(index, { softwareRenderer: compatibilityRendering }),
-    );
+  if (!worlds.has(index)) {
+    const options = {
+      softwareRenderer: compatibilityRendering, quality,
+      lightning: !matchMedia("(prefers-reduced-motion: reduce)").matches,
+    };
+    const builders = {
+      meadow: createMeadow, highlands: createHighlands,
+      storm: createStorm, homecoming: createHomecoming,
+    };
+    const create = builders[chapter.id];
+    worlds.set(index, create ? create(options) : createChapter(chapter.id, options));
+  }
   environment = worlds.get(index);
+  // Keep only the current and previous chapter; visiting ten scenes stays bounded.
+  worlds.delete(index);
+  worlds.set(index, environment);
+  while (worlds.size > 2) {
+    const oldest = worlds.keys().next().value;
+    const retired = worlds.get(oldest);
+    worlds.delete(oldest);
+    disposeWorld(retired, [...worlds.values()]);
+  }
   environment.setQuality?.(quality);
   scene.add(environment.group);
-  atmosphere.set(index);
+  atmosphere.set(chapter.id);
   setupRings();
   $("chapter-name").textContent = chapters[index].name;
   $("cinema-name").textContent = chapters[index].name;
   $("chapter-subtitle").textContent = chapters[index].subtitle;
   $("chapter-kicker").textContent =
-    `CHAPTER ${String(index + 1).padStart(2, "0")} / 06`;
+    `CHAPTER ${String(index + 1).padStart(2, "0")} / ${chapters.length}`;
   rider.group.position.set(0, state.y, 85);
   camera.position.set(state.mode === "welcome" ? -7.2 : 0, state.y + 4.8, 99);
   camera.lookAt(state.mode === "welcome" ? 1 : 0, state.y + 1, 62);
-  renderer.toneMappingExposure = index === 5 ? 1.1 : 1.08;
+  renderer.toneMappingExposure = ["city", "race", "homecoming"].includes(chapter.id) ? 1.1 : chapter.id === "storm" ? .95 : 1.08;
+  collisionCooldown = 2;
+  updateObjective();
+  updateMap();
 }
 function toast(message) {
   $("toast").textContent = message;
@@ -301,6 +302,7 @@ function closeDialog() {
   state.paused = false;
   keys.clear();
   touchX = touchY = 0;
+  touchBoost = false;
 }
 function openDialog(id) {
   if (activeDialog) activeDialog.close();
@@ -308,44 +310,131 @@ function openDialog(id) {
   activeDialog.showModal();
   state.paused = true;
   keys.clear();
+  touchX = touchY = 0;
+  touchBoost = false;
+  persist();
 }
 function begin(mode = "play", index = 0, fresh = true) {
   closeDialog();
-  if (fresh) state.collected.clear();
+  if (fresh && mode === "play") {
+    state.collected.clear();
+    state.completed.clear();
+    state.elapsed = state.bumps = 0;
+  }
   setMode(mode);
   setChapter(index);
   $("collected").textContent = state.collected.size;
-  if (mode === "play") toast("Follow the wind · Fly through the golden charms");
+  if (mode === "play") { toast(chapters[index].objective); persist(); }
 }
 function home() {
+  persist();
   closeDialog();
+  restoreRecords(savedProgress);
   setMode("welcome");
   setChapter(0);
   document.body.classList.remove("hud-hidden");
+  updateContinue();
 }
 function cinematic() {
+  persist();
   if (state.mode === "welcome") begin("cinematic");
   else {
     setMode(state.mode === "cinematic" ? "play" : "cinematic");
     if (state.mode === "play") toast("The broom is yours");
   }
 }
+function updateContinue() {
+  $("continue").hidden = !savedProgress;
+  if (savedProgress)
+    $("continue").textContent = savedProgress.finished ? "Revisit your saved journey" : `Continue · ${chapters[savedProgress.chapter].name}`;
+}
+function persist(finished = false) {
+  if (reviewMode || (state.mode !== "play" && !(finished && state.mode === "complete"))) return;
+  const raw = serializeProgress(state, finished);
+  try { localStorage.setItem(SAVE_KEY, raw); savedProgress = parseProgress(raw); } catch {}
+  saveElapsed = 0;
+}
+function continueJourney() {
+  if (!savedProgress) return;
+  const save = savedProgress;
+  closeDialog();
+  restoreRecords(save);
+  setMode("play");
+  if (save.finished) {
+    const remaining = chapters.findIndex(chapter => !save.completed.has(chapter.id));
+    setChapter(Math.max(0, remaining));
+  } else {
+    setChapter(save.chapter);
+    state.travel = save.travel;
+    state.x = save.x;
+    state.y = save.y;
+  }
+  $("collected").textContent = state.collected.size;
+  updateObjective();
+  toast("Welcome back · Your journey is saved on this browser");
+}
+function updateMap() {
+  document.querySelectorAll(".chapter-card").forEach((card, i) => {
+    const count = charmRoute(i).filter(charm => state.collected.has(charm.id)).length;
+    card.setAttribute("aria-current", String(i === state.chapter));
+    card.querySelector(".chapter-record").textContent = `${state.completed.has(chapters[i].id) ? "✓ Route complete" : "Open route"} · ${count}/4 charms`;
+  });
+}
+function updateObjective() {
+  const chapter = chapters[state.chapter];
+  const remaining = ringData.filter(ring => !ring.collected && ring.z < START_Z - state.travel + 2);
+  const next = remaining[0];
+  $("objective").textContent = chapter.objective;
+  if (chapter.id === "homecoming" && state.travel > chapter.length - 32) {
+    $("waypoint").textContent = "Landing circle · Center the broom and descend below 6m";
+  } else if (chapter.id === "race" && state.travel > chapter.length - 32) {
+    $("waypoint").textContent = "Golden portal · Center the broom at 14m altitude";
+  } else if (next) {
+    const dx = next.x - state.x;
+    const dy = next.y - 1.2 - state.y;
+    const direction = `${dx > 2 ? "right" : dx < -2 ? "left" : "ahead"}${dy > 2 ? " · rise" : dy < -2 ? " · dive" : ""}`;
+    $("waypoint").textContent = `Next charm ${Math.max(0, Math.round(START_Z - state.travel - next.z))}m · ${direction}`;
+  } else $("waypoint").textContent = `${Math.max(0, Math.ceil(chapter.length - state.travel))}m to ${chapter.id === "race" ? "the portal" : "the next place"}`;
+}
+function recoverFlight() {
+  state.travel = Math.max(0, Math.floor((state.travel - 1) / 60) * 60);
+  const pose = cinematicPose(state.chapter, state.travel);
+  state.x = pose.x;
+  state.y = Math.max(pose.y, (environment.groundHeight?.(pose.x, START_Z - state.travel) || 0) + 1.7);
+  state.speed = 3;
+  state.vx = state.vy = 0;
+  state.bumps++;
+  collisionCooldown = 3;
+  toast("A little turbulence · Back at the last checkpoint");
+  persist();
+}
 async function nextChapter() {
   if (state.transition) return;
+  const token = ++transitionVersion;
   state.transition = true;
+  const wasPlaying = state.mode === "play";
+  if (wasPlaying) state.completed.add(chapters[state.chapter].id);
   $("transition").classList.add("active");
-  await new Promise((r) => setTimeout(r, 650));
-  if (state.chapter === 5) {
+  await new Promise(resolve => setTimeout(resolve, 650));
+  if (token !== transitionVersion) return;
+  if (state.chapter === chapters.length - 1) {
     setMode("complete");
+    state.speed = 0;
     $("finish-score").textContent = state.collected.size;
+    const allPlaces = state.completed.size === chapters.length;
+    $("finish-title").textContent = allPlaces ? "Home, with a story to tell." : wasPlaying ? "A safe arrival." : "A world well traveled.";
+    $("finish-summary").textContent = wasPlaying
+      ? `${state.completed.size} of ${chapters.length} routes completed · ${Math.floor(state.elapsed / 60)}m ${Math.floor(state.elapsed % 60)}s flying · ${state.bumps} recoveries. ${allPlaces ? "The delivery is home." : "Visit the journey map to finish the remaining routes."}`
+      : "Your scenic tour has reached home. Take the broom to collect charms and complete the delivery route.";
+    if (wasPlaying) persist(true);
     openDialog("finish-dialog");
+    $("transition").classList.remove("active");
+    state.transition = false;
   } else {
     setChapter(state.chapter + 1);
-    toast(chapters[state.chapter].name);
+    if (wasPlaying) persist();
+    toast(chapters[state.chapter].objective);
   }
-  await new Promise((r) => setTimeout(r, 120));
-  $("transition").classList.remove("active");
-  state.transition = false;
 }
 // Soft wind and nonmusical flight effects start only after a user gesture.
 let audioContext,
@@ -419,6 +508,8 @@ function pickupSound() {
   s.start();
 }
 $("start").onclick = () => begin();
+$("continue").onclick = continueJourney;
+$("finish-map").onclick = () => { updateMap(); openDialog("map-dialog"); };
 $("watch").onclick = () => begin("cinematic");
 $("home").onclick = (e) => {
   e.preventDefault();
@@ -434,13 +525,15 @@ $("fullscreen").onclick = async () => {
   }
 };
 $("help").onclick = () => openDialog("help-dialog");
-$("explore").onclick = () => openDialog("map-dialog");
-$("chapter-menu").onclick = () => openDialog("map-dialog");
+$("explore").onclick = () => { updateMap(); openDialog("map-dialog"); };
+$("chapter-menu").onclick = () => { updateMap(); openDialog("map-dialog"); };
 $("pause").onclick = () => openDialog("pause-dialog");
 $("resume").onclick = closeDialog;
 $("restart").onclick = () => {
   closeDialog();
+  if (state.mode === "complete") setMode("play");
   setChapter(state.chapter);
+  persist();
 };
 $("back-home").onclick = home;
 $("finish-home").onclick = home;
@@ -472,7 +565,7 @@ document.querySelectorAll("dialog").forEach((d) => {
 chapters.forEach((c, i) => {
   const b = document.createElement("button");
   b.className = "chapter-card";
-  b.innerHTML = `<span class="chapter-number">0${i + 1}</span><span class="chapter-symbol">${c.symbol}</span><strong>${c.name}</strong><small>${c.tag}</small>`;
+  b.innerHTML = `<span class="chapter-number">${String(i + 1).padStart(2, "0")}</span><span class="chapter-symbol">${c.symbol}</span><strong>${c.name}</strong><small>${c.tag}</small><span class="chapter-record"></span>`;
   b.onclick = () => begin("play", i, false);
   document.querySelector(".chapter-grid").appendChild(b);
 });
@@ -498,7 +591,9 @@ window.addEventListener("keydown", (e) => {
     return;
   }
   if (e.code === "KeyR" && state.mode !== "welcome") {
+    if (state.mode === "complete") setMode("play");
     setChapter(state.chapter);
+    persist();
     return;
   }
   if (e.code === "KeyH" && state.mode !== "welcome") {
@@ -568,6 +663,10 @@ window.addEventListener("resize", () => {
 const desiredCamera = new THREE.Vector3(),
   lookTarget = new THREE.Vector3(),
   currentLook = new THREE.Vector3(0, 3.7, 62);
+document.querySelectorAll("[data-total-charms]").forEach(el => el.textContent = TOTAL_CHARMS);
+$("chapter-count").textContent = `01 — ${chapters.length}`;
+updateContinue();
+window.addEventListener("pagehide", () => persist());
 let frames = 0;
 let previousSpeed = 0;
 let captureFrozen = false;
@@ -581,8 +680,12 @@ function update(dt, snapCamera = false) {
     const boost =
       (keys.has("ShiftLeft") || keys.has("ShiftRight") || touchBoost) &&
       state.mode === "play";
-    state.speed = THREE.MathUtils.damp(state.speed, boost ? 24 : 9.5, 2.3, dt);
-    state.travel += state.speed * dt;
+    const chapter = chapters[state.chapter];
+    const before = { x: state.x, y: state.y + 1, z: START_Z - state.travel };
+    const waitingAtExit = ["homecoming", "race"].includes(chapter.id) && state.travel >= chapter.length;
+    state.speed = THREE.MathUtils.damp(state.speed, waitingAtExit ? 0 : boost ? 24 : 9.5, 2.3, dt);
+    state.travel = Math.min(chapter.length, state.travel + state.speed * dt);
+    if (state.mode === "play") { state.elapsed += dt; saveElapsed += dt; }
     if (state.mode === "play") {
       const dx =
         (keys.has("KeyD") || keys.has("ArrowRight") ? 1 : 0) -
@@ -592,9 +695,11 @@ function update(dt, snapCamera = false) {
         (keys.has("KeyW") || keys.has("ArrowUp") ? 1 : 0) -
         (keys.has("KeyS") || keys.has("ArrowDown") ? 1 : 0) +
         touchY;
-      state.vx = THREE.MathUtils.damp(state.vx, dx * 9, 4, dt);
-      state.vy = THREE.MathUtils.damp(state.vy, dy * 7, 4, dt);
-      state.x = THREE.MathUtils.clamp(state.x + state.vx * dt, -48, 48);
+      const wind = environment.wind?.(t, rider.group.position) || { x: 0, y: 0 };
+      state.vx = THREE.MathUtils.damp(state.vx, dx * 9 + wind.x, 4, dt);
+      state.vy = THREE.MathUtils.damp(state.vy, dy * 7 + wind.y, 4, dt);
+      const width = chapter.width || 48;
+      state.x = THREE.MathUtils.clamp(state.x + state.vx * dt, -width, width);
       state.y = THREE.MathUtils.clamp(state.y + state.vy * dt, 1.7, 80);
       if (environment.groundHeight)
         state.y = Math.max(
@@ -615,21 +720,15 @@ function update(dt, snapCamera = false) {
       4,
       dt,
     );
-    const z = 85 - state.travel;
+    let z = START_Z - state.travel;
+    // Terrain clearance applies in both manual and cinematic flight.
+    state.y = Math.max(state.y, (environment.groundHeight?.(state.x, z) ?? 0) + 1.7);
     if (collisionCooldown <= 0 && state.mode === "play") {
-      for (const c of environment.colliders || []) {
-        if (
-          Math.hypot(state.x - c.x, state.y + 1 - c.y, z - c.z) <
-          c.radius + 0.5
-        ) {
-          state.speed *= 0.35;
-          state.x += state.x > c.x ? 1.5 : -1.5;
-          collisionCooldown = 2;
-          toast("A little turbulence — steer around the trees");
-          sparkle(state.x, state.y, z, 30);
-          break;
-        }
-      }
+      const after = { x: state.x, y: state.y + 1, z };
+      const obstacle = (environment.getObstacles?.() || environment.obstacles || [])
+        .some(bounds => intersectsObstacle(before, after, bounds));
+      const tree = (environment.colliders || []).some(c => intersectsSphere(before, after, c));
+      if (obstacle || tree) { recoverFlight(); z = START_Z - state.travel; }
     }
     if (state.mode === "play")
       for (const r of ringData) {
@@ -644,11 +743,17 @@ function update(dt, snapCamera = false) {
           $("collected").textContent = state.collected.size;
           sparkle(r.x, r.y, r.z, 35);
           pickupSound();
-          toast(`Wind charm found · ${state.collected.size} / 24`);
+          toast(`Wind charm found · ${state.collected.size} / ${TOTAL_CHARMS}`);
+          persist();
         }
       }
     if (boost && frames % 3 === 0) sparkle(state.x, state.y + 0.1, z + 3, 2);
-    if (state.travel >= 270) nextChapter();
+    if (saveElapsed >= 5) persist();
+    if (state.travel >= chapter.length) {
+      const landing = chapter.id !== "homecoming" || (Math.abs(state.x) < 4.5 && state.y < 6);
+      const portal = chapter.id !== "race" || Math.hypot(state.x, state.y - 14) < 7;
+      if (state.mode === "cinematic" || (landing && portal)) nextChapter();
+    }
   }
   collisionCooldown = Math.max(0, collisionCooldown - dt);
   const z = 85 - state.travel;
@@ -733,7 +838,8 @@ function update(dt, snapCamera = false) {
       "0",
     );
     $("progress").style.width =
-      `${((state.chapter + state.travel / 270) / 6) * 100}%`;
+      `${journeyProgress(state.chapter, state.travel) * 100}%`;
+    updateObjective();
   }
 }
 if (reviewMode) {
@@ -746,8 +852,9 @@ if (reviewMode) {
       : fallback;
   };
   setMode("play");
-  setChapter(Math.floor(number("chapter", 0, 0, chapters.length - 1)));
-  state.travel = number("travel", 0, 0, 269);
+  const requestedChapter = chapters.findIndex(chapter => chapter.id === parameters.get("chapter"));
+  setChapter(requestedChapter >= 0 ? requestedChapter : Math.floor(number("chapter", 0, 0, chapters.length - 1)));
+  state.travel = number("travel", 0, 0, chapters[state.chapter].length);
   state.time = number("time", 1.5, 0, 1000);
   state.x = number("x", 0, -48, 48);
   state.y = number("altitude", chapters[state.chapter].alt, 1.7, 80);
@@ -772,6 +879,13 @@ window.__flight = {
   getState: () => ({
     mode: state.mode,
     chapter: state.chapter,
+    chapterId: chapters[state.chapter].id,
+    chapterLength: chapters[state.chapter].length,
+    chapterCount: chapters.length,
+    completed: [...state.completed],
+    elapsed: state.elapsed,
+    bumps: state.bumps,
+    cachedWorlds: worlds.size,
     travel: state.travel,
     time: state.time,
     x: state.x,

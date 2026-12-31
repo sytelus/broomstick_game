@@ -16,8 +16,8 @@ The per-file record is [public/assets/sources.json](../public/assets/sources.jso
 | `leafy-branch.png` | Generated specifically for this project | Local canopy cutout; provenance is recorded separately from the CC0 assets. |
 | `meadow-grass.png` | Earlier generated prototype | Preserved with its provenance; the meadow/forest now use real grass-blade geometry. |
 | `public/fonts/*` | Google Fonts: DM Sans and Italiana | SIL Open Font License; notices are included alongside the fonts. |
-| Courier and environment geometry | Project source modules | Procedural meshes generated in the browser. |
-| Canvas weave, water normals, cloud density/noise | Project source modules | Small procedural textures generated locally; no external generator is contacted while playing. |
+| Courier and environment geometry | Project source modules | Procedural meshes generated in the browser, including the highlands, homecoming, cattle and airliner. |
+| Canvas weave, cattle patches, water normals, cloud density/noise | Project source modules | Small procedural textures generated locally; no external generator is contacted while playing. |
 
 Poly Haven's license information is at https://polyhaven.com/license. The original clip's footage, soundtrack, source code, and models are not distributed here. The application code currently has no separate repository-wide license declaration; the asset notices above are not a license for the entire project.
 

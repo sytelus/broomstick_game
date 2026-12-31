@@ -1,10 +1,10 @@
 # Magic Delivery · broomstick_game
 
-A playable Three.js broom-flight game inspired by [this cinematic reference](https://x.com/askklaus/status/2138261673022804210). Fly through six environments, collect wind charms, or watch the journey in cinematic mode.
+A playable Three.js broom-flight game inspired by [this cinematic reference](https://x.com/askklaus/status/2138261673022804210). Fly through ten environments, collect wind charms, or watch the journey in cinematic mode.
 
-The latest iteration replaces flat grass cards with curved blades, rebuilds the forest around continuous trunks and roots, adds a softer cel-shaded courier, and improves the steel railway, ships, city, and lighting. Clouds use a raymarched density field. This is an independent reconstruction; exact visual parity has not been achieved.
+The complete route now includes the flower highlands, ocean storm, a separate street race, and a moonlit homecoming. Follow waypoint hints, collect 40 charms, fly through the portal, and land at the cottage. Progress saves locally; **Continue** resumes your flight. Dense foliage, volumetric clouds, wet-road reflections, and an articulated courier bring the environments to life. This is an independent reconstruction; exact visual parity has not been achieved.
 
-![The meadow, with dense vegetation, a cottage, a windmill, and the broom rider](docs/images/v3/meadow.jpg)
+![The meadow, with dense vegetation, a cottage, a windmill, and the broom rider](docs/images/v4/meadow.jpg)
 
 ## Clone and run
 
@@ -36,7 +36,7 @@ Hardware acceleration is recommended. Detected software renderers keep the detai
 | H | Hide / show the interface and charms |
 | M | Toggle ambient wind |
 
-Touch screens have a drag joystick and a hold-to-boost button. Collect 24 wind charms across the six chapters. The journey map opens any chapter directly. Restarting a chapter preserves previously collected charms; starting a new adventure resets the score. Cinematic mode follows chapter-specific dives and climbs without collecting charms.
+Touch screens have a drag joystick and a hold-to-boost button. Collect 40 wind charms across ten chapters. At the circuit exit, line up with the golden portal around 14m; at the final cottage, center the broom over the lit circle and descend below 6m. The journey map opens any chapter directly. Restarting a chapter preserves previously collected charms; starting a new adventure resets the score. Cinematic mode follows every chapter automatically without earning charms or route stamps. Bumps return you to a nearby checkpoint. A full journey takes roughly six minutes at cruise speed.
 
 ## Build and test
 
@@ -54,12 +54,13 @@ npx playwright install chromium
 npm test
 ```
 
-`npm test` starts its own Vite server on **127.0.0.1:4174**, runs the two focused suites sequentially, and closes the server afterward. Port 4174 must be free. On Linux, Playwright may also require system browser dependencies; its installation error identifies the needed setup. An existing Chromium can be selected with the optional `CHROMIUM_PATH` environment variable.
+`npm test` starts its own Vite server on **127.0.0.1:4174**, runs the focused suites sequentially, and closes the server afterward. Port 4174 must be free. On Linux, Playwright may also require system browser dependencies; its installation error identifies the needed setup. An existing Chromium can be selected with the optional `CHROMIUM_PATH` environment variable.
 
-The checks cover keyboard/touch controls, chapter selection, pause, charm collection, and completion. They bypass GPU draw calls to keep functional testing inexpensive; they do **not** certify image quality or frame rate. Real-render review is separate. Tests write two small JSON reports to the ignored `artifacts/` directory and do not record screenshots or video. CI runs dependency installation and the production build without downloading browsers.
+The checks cover campaign routes, save validation, swept collision, keyboard/touch controls, all ten chapters, pause, collection, save/reload, and the final landing. They bypass GPU draw calls to keep functional testing inexpensive; they do **not** certify image quality or frame rate. Real-render review is separate: `npm run capture` saves fixed scene views, and optional `npm run test:render` checks rendering across scenery eviction and revisits. Tests write three small JSON reports to the ignored `artifacts/` directory and do not record screenshots or video. CI runs dependency installation, the fast campaign checks, and the production build without downloading browsers.
 
 ## Project guide
 
+- [Environment coverage and gameplay](docs/environments.md): every visible setting, reference timestamps, route rules, saving, and completion.
 - [Architecture and validation](docs/architecture.md): module responsibilities, extension points, and visual-review steps.
 - [Rendered screenshots](docs/visual-review.md): checked-in chapter views, capture conditions, and remaining visual gaps.
 - [Reference matching](docs/fidelity.md): comparison landmarks and the opt-in real-render capture tool.
@@ -68,6 +69,6 @@ The checks cover keyboard/touch controls, chapter selection, pause, charm collec
 
 ## Current limits
 
-The original source code, models, textures, and animation clips were not available. All six chapters have received a visual pass, but architecture, terrain, the character, and motion remain procedural approximations. The route advances forward through chapters joined by fades. Collision handling is limited, and the original soundtrack is not included; ambient wind and pickup effects are synthesized locally.
+The original source code, models, textures, and animation clips were not available. All settings visible in the supplied video are represented, but architecture, terrain, the character, and motion remain procedural approximations. The route advances forward through chapters joined by fades. Collision uses coarse bounds rather than exact mesh surfaces, and the original soundtrack is not included; ambient wind and pickup effects are synthesized locally.
 
 The next substantial fidelity gain would come from matching authored character animation and environment assets, especially the coast and city. Increasing mesh counts alone will not reproduce the reference's composition, materials, or motion. Hardware frame-rate validation remains separate from the software-rendered visual checks.

@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { createPasture } from "./pasture.js";
 import {
   seededRandom,
   canvasTexture,
@@ -893,8 +894,12 @@ export function createMeadow() {
       wings,
     });
   }
+  const pasture = createPasture(terrainY);
+  group.add(pasture.group);
+  colliders.push(...pasture.colliders);
   function update(time, dt) {
     flowerWind.value = time;
+    pasture.update(time);
     vegetation.update(time);
     sails.rotation.z = time * 0.15;
     smokePuffs.forEach((m, i) => {

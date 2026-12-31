@@ -1,0 +1,45 @@
+{
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "state": {
+    "mode": "play",
+    "chapter": 9,
+    "chapterId": "homecoming",
+    "chapterLength": 280,
+    "chapterCount": 10,
+    "completed": [],
+    "elapsed": 0,
+    "bumps": 0,
+    "cachedWorlds": 1,
+    "travel": 245,
+    "time": 1.5,
+    "x": 0,
+    "y": 4,
+    "speed": 9.5,
+    "paused": true,
+    "collected": 0,
+    "drawCalls": 197,
+    "triangles": 1725772,
+    "quality": "high",
+    "review": true,
+    "softwareRenderer": true,
+    "compatibilityRendering": false,
+    "charmsVisible": false,
+    "pixelRatio": 1,
+    "camera": {
+      "position": [
+        0,
+        7.05,
+        -150.4
+      ],
+      "target": [
+        0,
+        3,
+        -175
+      ],
+      "fov": 54
+    }
+  }
+}

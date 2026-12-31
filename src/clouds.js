@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { createAirliner } from "./airliner.js";
 
 // A single bounded density field avoids intersections and hard silhouettes between
 // separate cloud meshes. The safe flight route is above the low central blanket.
@@ -20,9 +21,13 @@ const QUALITY = {
 export function createCloudSea({
   quality = "balanced",
   softwareRenderer = false,
+  aircraft = true,
 } = {}) {
   const group = new THREE.Group();
   group.name = "Raymarched cloud sea";
+  const airliner = aircraft ? createAirliner() : null;
+  const emptyObstacles = [];
+  if (airliner) group.add(airliner.group);
   const densityTexture = createDensityField();
   const detailTexture = createDetailNoise();
   const uniforms = {
@@ -89,8 +94,9 @@ export function createCloudSea({
   }
   setQuality(quality);
 
-  function update(time) {
+  function update(time, dt, player) {
     uniforms.uTime.value = Number.isFinite(time) ? time : 0;
+    airliner?.update(uniforms.uTime.value, dt, player);
   }
 
   function setLighting({
@@ -111,9 +117,17 @@ export function createCloudSea({
     material.dispose();
     densityTexture.dispose();
     detailTexture.dispose();
+    airliner?.dispose();
   }
 
-  return { group, update, setQuality, setLighting, dispose };
+  return {
+    group,
+    update,
+    setQuality,
+    setLighting,
+    dispose,
+    getObstacles: airliner?.getObstacles ?? (() => emptyObstacles),
+  };
 }
 
 /** Precompute broad weather, three-dimensional billows and sparse tall towers. */

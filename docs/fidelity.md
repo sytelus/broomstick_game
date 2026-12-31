@@ -12,16 +12,16 @@ npx playwright install chromium
 npm run capture -- meadow forest
 ```
 
-Available chapter names are `meadow`, `railway`, `forest`, `coast`, `clouds`, and `city`. With no arguments, only meadow and forest are captured. The tool owns localhost port 4175, closes its server/browser afterward, and writes one JPEG and one small JSON record per requested scene to ignored `artifacts/visual-review/`. It performs real GPU draws. It is separate from the fast functional test suite.
+Available chapter names are `meadow`, `railway`, `forest`, `highlands`, `coast`, `storm`, `clouds`, `city`, `race`, and `homecoming`. The [environment coverage audit](environments.md) maps all ten to the full reference. With no arguments, only meadow and forest are captured. The tool owns localhost port 4175, closes its server/browser afterward, and writes one JPEG and one small JSON record per requested scene to ignored `artifacts/visual-review/`. It performs real GPU draws. It is separate from the fast functional test suite.
 
 `CHROMIUM_PATH` can select an existing Chromium. `CAPTURE_RENDER=full` forces the full rendering pipeline even on software WebGL, and may be slow. `CAPTURE_DIR` selects the output folder. The JSON records the actual rendering path, camera, quality, viewport, and scene state so compatibility captures are not mistaken for hardware performance measurements.
 
-Set `CAPTURE_TRAVEL`, `CAPTURE_ALTITUDE`, `CAPTURE_X`, `CAPTURE_TIME`, or `CAPTURE_SPEED` to review a specific pose. For example, `CAPTURE_TRAVEL=190 CAPTURE_ALTITUDE=8 npm run capture -- city` checks the street-level racing section.
+Set `CAPTURE_TRAVEL`, `CAPTURE_ALTITUDE`, `CAPTURE_X`, `CAPTURE_TIME`, or `CAPTURE_SPEED` to review a specific pose. For example, `CAPTURE_TRAVEL=240 CAPTURE_ALTITUDE=10 npm run capture -- race` checks the street-level racing section.
 
 An equivalent browser URL is:
 
 ```
-http://localhost:3000/?review=1&chapter=0&travel=0&time=1.5&quality=high
+http://localhost:3000/?review=1&chapter=meadow&travel=0&time=1.5&quality=high
 ```
 
 The review view waits for assets, renders one fixed frame, and hides interface/charm overlays. Optional `x`, `altitude`, and `speed` parameters can specify another pose. Remove `review=1` to return to the interactive game. In normal flight, **H** toggles the interface and charms for an unobstructed view.
@@ -35,9 +35,13 @@ These are qualitative review targets, not claimed similarity scores. Compare sil
 | Meadow · opening | Narrow pale wheel-rut lane, fine upright grass, scattered poppies/daisies, cottage left of the rider, windmill farther right, distant wooded ridges | Grass must not look like repeated rectangular cards. Check cottage roof orientation, landmark scale, rider/broom silhouette, and warm light with cool shadows. |
 | Railway · around 18s | Steam locomotive beside the rider, tall dark steel lattice trestle, deep wooded valley | Bridge construction, train wheels/rods and scale, haze depth, camera's relation to the track. |
 | Forest · around 36s | Huge irregular roots and trunks, enclosed canopy, blue atmospheric light, butterflies | Organic branching silhouettes, textured earth, overhead structure, depth instead of a flat colored lane. |
+| Highlands · around 39–55s | Open pink-flower hills and pale winding track | Fine flowers, low flight, uninterrupted rolling terrain. |
 | Coast · around 55–75s | Layered cliffs, sea stacks, large liner/container ship, small sailboats, bright wakes | Ocean reflection, hull/deck detail, relative vessel scale, flight moving from overview to sea level. |
-| Clouds · around 90–110s | Lavender-blue cloud sea with large vertical formations and bright edges | Continuous cloud blanket, tall shapes, color/light depth, avoid obvious stacks of flat discs. |
-| City · around 127–150s | Moonlit marina, dense warm windows, racing street below, illuminated cars and barriers | Building/facade rhythm, waterfront scale, road surface, overview-to-low-flight camera progression. |
+| Storm · around 76–91s | Heavy rain, dark rough sea, low ceiling, distant lightning | Overcast sky, moving waves and rain, climb toward the cloud break. |
+| Clouds · around 90–110s | Lavender-blue cloud sea with large vertical formations, bright edges and an airliner | Continuous cloud blanket, tall shapes, color/light depth, avoid obvious stacks of flat discs. |
+| City · around 115–138s | Moonlit marina, dense warm windows, racing street below, illuminated cars and barriers | Building/facade rhythm, waterfront scale, road surface, overview-to-low-flight camera progression. |
+| Circuit · around 138–166s | Open-wheel cars, floodlights, barriers, fireworks, golden portal | Street-level pace, traffic and reachable portal. |
+| Homecoming · around 166–179s | Moonlit country hills, warm cottage, lanterns and landing | A complete return flight and visible delivery destination. |
 
 ## Acceptance and remaining work
 

@@ -81,6 +81,69 @@ const CHAPTER_LIGHTING = [
   },
 ];
 
+// Legacy numeric chapters remain supported for existing saves and review URLs.
+const LEGACY_KEYS = ["meadow", "railway", "forest", "coast", "clouds", "city"];
+const ATMOSPHERE_PRESETS = {
+  meadow: CHAPTER_LIGHTING[0],
+  railway: CHAPTER_LIGHTING[1],
+  forest: CHAPTER_LIGHTING[2],
+  highlands: {
+    ...CHAPTER_LIGHTING[0],
+    skyTop: "#378fc8",
+    skyHorizon: "#c7dce0",
+    fog: "#a8c6ce",
+    fogDensity: 0.0021,
+    sunIntensity: 3.1,
+    hemisphereIntensity: 1.05,
+    environmentIntensity: 0.4,
+  },
+  coast: CHAPTER_LIGHTING[3],
+  storm: {
+    skyTop: "#152733",
+    skyHorizon: "#526a76",
+    skyTint: "#607b8e",
+    fog: "#405865",
+    fogDensity: 0.006,
+    sun: "#9db9d0",
+    sunIntensity: 0.32,
+    hemisphereIntensity: 0.78,
+    hemisphereColor: "#8ba5b9",
+    groundColor: "#1a303b",
+    environmentIntensity: 0,
+    backgroundIntensity: 0.7,
+    overcast: true,
+    bounceColor: "#7391a4",
+    bounceIntensity: 0.25,
+  },
+  clouds: CHAPTER_LIGHTING[4],
+  city: { ...CHAPTER_LIGHTING[5], night: true },
+  race: {
+    ...CHAPTER_LIGHTING[5],
+    night: true,
+    skyHorizon: "#41425f",
+    fog: "#303d58",
+    fogDensity: 0.0022,
+    sunIntensity: 1.15,
+    bounceIntensity: 0.8,
+  },
+  homecoming: {
+    ...CHAPTER_LIGHTING[5],
+    night: true,
+    skyTop: "#091a31",
+    skyHorizon: "#456570",
+    fog: "#35515c",
+    fogDensity: 0.0024,
+    sun: "#bbd3e2",
+    sunIntensity: 0.95,
+    hemisphereColor: "#9cbcc9",
+    hemisphereIntensity: 0.82,
+    groundColor: "#243b30",
+    bounceColor: "#7faea2",
+    bounceIntensity: 0.24,
+    environmentIntensity: 0.045,
+  },
+};
+
 function seededRandom(seed) {
   let state = seed;
   return () => {
@@ -155,6 +218,8 @@ function createSky() {
       tint: { value: new THREE.Color("#ffffff") },
       intensity: { value: 0.9 },
       night: { value: false },
+      overcast: { value: false },
+      time: { value: 0 },
       sunDirection: { value: DEFAULT_SUN_DIRECTION.clone() },
     },
     vertexShader: /* glsl */ `
@@ -169,12 +234,21 @@ function createSky() {
       uniform sampler2D environment;
       uniform bool hasEnvironment;
       uniform bool night;
+      uniform bool overcast;
+      uniform float time;
       uniform vec3 topColor;
       uniform vec3 horizonColor;
       uniform vec3 tint;
       uniform float intensity;
       uniform vec3 sunDirection;
       const float PI = 3.14159265359;
+      float cloudNoise(vec2 p) {
+        vec2 cell = floor(p), f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        vec4 h = fract(sin(vec4(dot(cell,vec2(127.1,311.7)), dot(cell+vec2(1,0),vec2(127.1,311.7)),
+          dot(cell+vec2(0,1),vec2(127.1,311.7)), dot(cell+vec2(1,1),vec2(127.1,311.7)))) * 43758.5453);
+        return mix(mix(h.x,h.y,f.x),mix(h.z,h.w,f.x),f.y);
+      }
       void main() {
         vec3 direction = normalize(vDirection);
         float height = max(direction.y, 0.0);
@@ -185,7 +259,11 @@ function createSky() {
           atan(direction.z, direction.x) / (2.0 * PI) + 0.5,
           asin(clamp(direction.y, -1.0, 1.0)) / PI + 0.5
         );
-        if (hasEnvironment && !night) {
+        if (overcast) {
+          vec2 weather = direction.xz / max(0.2, direction.y + 0.3) * 3.4 + vec2(time * 0.007, time * -0.004);
+          float cloud = cloudNoise(weather) * 0.65 + cloudNoise(weather * 2.7 + 7.3) * 0.35;
+          color = gradient * (0.67 + cloud * 0.44);
+        } else if (hasEnvironment && !night) {
           color = texture2D(environment, uv).rgb * tint * intensity;
           float luminance = dot(color, vec3(0.2126, 0.7152, 0.0722));
           color = max(vec3(0.0), mix(vec3(luminance), color, 1.18));
@@ -424,38 +502,57 @@ export function createAtmosphere(scene, renderer = null, options = {}) {
   const sunOffset = new THREE.Vector3();
   const bounceOffset = new THREE.Vector3(45, 22, -35);
   const shadowAnchor = new THREE.Vector3();
-  let currentChapter = 0;
+  let currentKey = "meadow";
   let quality = "high";
   let environmentTarget = null;
   let hdrTexture = null;
   let disposed = false;
 
   function applyPreset() {
-    const preset = CHAPTER_LIGHTING[currentChapter];
-    const isNight = currentChapter === 5;
+    const preset = ATMOSPHERE_PRESETS[currentKey];
+    const isNight = Boolean(preset.night);
     const uniforms = sky.material.uniforms;
     uniforms.topColor.value.set(preset.skyTop);
     uniforms.horizonColor.value.set(preset.skyHorizon);
     uniforms.tint.value.set(preset.skyTint);
     uniforms.intensity.value = preset.backgroundIntensity;
     uniforms.night.value = isNight;
+    uniforms.overcast.value = Boolean(preset.overcast);
 
     scene.fog = new THREE.FogExp2(preset.fog, preset.fogDensity);
     scene.environmentIntensity = preset.environmentIntensity;
+    scene.environment = preset.overcast
+      ? null
+      : (environmentTarget?.texture ?? null);
+    sun.castShadow = !preset.overcast;
     sun.color.set(preset.sun);
     sun.intensity = preset.sunIntensity;
     hemisphere.color.set(
-      isNight ? "#9eacd7" : currentChapter === 2 ? "#9dcfd9" : "#c9e3ff",
+      preset.hemisphereColor ??
+        (isNight ? "#9eacd7" : currentKey === "forest" ? "#9dcfd9" : "#c9e3ff"),
     );
-    hemisphere.groundColor.set(isNight ? "#524431" : "#36492b");
+    hemisphere.groundColor.set(
+      preset.groundColor ?? (isNight ? "#524431" : "#36492b"),
+    );
     hemisphere.intensity = preset.hemisphereIntensity;
-    bounce.color.set(isNight ? "#f4c488" : "#abc8ec");
-    bounce.intensity = isNight ? 1.1 : currentChapter === 2 ? 0.12 : 0.18;
+    bounce.color.set(preset.bounceColor ?? (isNight ? "#f4c488" : "#abc8ec"));
+    bounce.intensity =
+      preset.bounceIntensity ??
+      (isNight ? 1.1 : currentKey === "forest" ? 0.12 : 0.18);
 
     stars.visible = isNight;
     moon.visible = moonHalo.visible = isNight;
-    shafts.visible = currentChapter === 2 && quality !== "low";
-    haze.visible = [0, 1, 3].includes(currentChapter) && quality !== "low";
+    shafts.visible = currentKey === "forest" && quality !== "low";
+    haze.visible =
+      ["meadow", "railway", "highlands", "coast", "homecoming"].includes(
+        currentKey,
+      ) && quality !== "low";
+    haze.children[0].material.color.set(
+      currentKey === "homecoming" ? "#64867b" : "#d9e8e7",
+    );
+    haze.children[0].material.opacity =
+      currentKey === "homecoming" ? 0.08 : 0.14;
+    moonHalo.material.opacity = currentKey === "homecoming" ? 0.22 : 0.28;
     if (renderer) renderer.shadowMap.needsUpdate = true;
   }
 
@@ -526,6 +623,8 @@ export function createAtmosphere(scene, renderer = null, options = {}) {
   }
 
   function update(time, camera, player) {
+    const isNight = Boolean(ATMOSPHERE_PRESETS[currentKey].night);
+    sky.material.uniforms.time.value = time;
     sky.position.copy(camera.position);
     stars.position.copy(camera.position);
     haze.position.z = player.z * 0.35;
@@ -542,14 +641,10 @@ export function createAtmosphere(scene, renderer = null, options = {}) {
       Math.round((player.z - 10) * 8) / 8,
     );
     sunOffset.copy(sunDirection).multiplyScalar(95);
-    if (currentChapter === 5) sunOffset.set(50, 80, -55);
+    if (isNight) sunOffset.set(50, 80, -55);
     sun.position.copy(shadowAnchor).add(sunOffset);
     sun.target.position.copy(shadowAnchor);
-    bounceOffset.set(
-      currentChapter === 5 ? -28 : 45,
-      currentChapter === 5 ? 25 : 22,
-      currentChapter === 5 ? 55 : -35,
-    );
+    bounceOffset.set(isNight ? -28 : 45, isNight ? 25 : 22, isNight ? 55 : -35);
     bounce.position.copy(player).add(bounceOffset);
     bounce.target.position.copy(player);
 
@@ -598,12 +693,15 @@ export function createAtmosphere(scene, renderer = null, options = {}) {
   applyPreset();
   return {
     ready,
-    set(index) {
-      currentChapter = THREE.MathUtils.clamp(
-        index,
-        0,
-        CHAPTER_LIGHTING.length - 1,
-      );
+    set(key) {
+      if (typeof key === "number" && Number.isFinite(key)) {
+        currentKey =
+          LEGACY_KEYS[
+            Math.round(THREE.MathUtils.clamp(key, 0, LEGACY_KEYS.length - 1))
+          ];
+      } else {
+        currentKey = Object.hasOwn(ATMOSPHERE_PRESETS, key) ? key : "meadow";
+      }
       applyPreset();
     },
     setQuality,

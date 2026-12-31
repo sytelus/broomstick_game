@@ -78,6 +78,7 @@
           <span class="play-triangle">▷</span> Watch the journey
         </button>
       </div>
+      <button class="text-button" id="continue" hidden>Continue journey</button>
       <div class="welcome-hint">
         <span class="key">W</span><span class="key">A</span
         ><span class="key">S</span><span class="key">D</span
@@ -92,18 +93,19 @@
     <footer id="welcome-footer">
       <span>A PLAYABLE WEBGL RECONSTRUCTION</span
       ><button id="explore">Explore the journey <span>↓</span></button
-      ><span>01 — 06</span>
+      ><span id="chapter-count">01 — 10</span>
     </footer>
     <section id="hud" hidden>
       <div class="location">
-        <span id="chapter-kicker">CHAPTER 01 / 06</span>
+        <span id="chapter-kicker">CHAPTER 01 / 10</span>
         <h2 id="chapter-name">The meadow</h2>
         <p id="chapter-subtitle">Every adventure starts close to home.</p>
+        <div class="mission"><p id="objective"></p><strong id="waypoint" aria-live="off"></strong></div>
       </div>
       <div class="flight-status">
         <div class="delivery-count">
           <span class="parcel-icon">◇</span><strong id="collected">0</strong
-          ><span>/ 24 wind charms</span>
+          ><span>/ <span data-total-charms>40</span> wind charms</span>
         </div>
         <button id="pause" class="icon-button" aria-label="Pause flight">
           Ⅱ
@@ -146,19 +148,19 @@
     <div id="transition"></div>
     <dialog id="map-dialog">
       <button class="close-dialog" aria-label="Close journey map">×</button>
-      <div class="eyebrow">SIX PLACES. ONE LITTLE ADVENTURE.</div>
+      <div class="eyebrow">TEN PLACES. ONE JOURNEY HOME.</div>
       <h2>Follow the wind.</h2>
       <p>Choose somewhere to begin, or let the journey unfold.</p>
       <div class="chapter-grid"></div>
       <div class="dialog-note">
-        Collect the golden wind charms along the way.
+        Every route is open. Collect four charms in each place and land at the cottage. Progress saves in this browser.
       </div>
     </dialog>
     <dialog id="help-dialog">
       <button class="close-dialog" aria-label="Close controls">×</button>
       <div class="eyebrow">A QUICK FLYING LESSON</div>
       <h2>Away we go.</h2>
-      <p>Your broom carries you forward. You choose the way.</p>
+      <p>Your broom carries you forward. Follow the waypoint hints, collect charms, and bring the delivery home.</p>
       <dl>
         <div>
           <dt><kbd>W</kbd><kbd>↑</kbd> / <kbd>S</kbd><kbd>↓</kbd></dt>
@@ -187,7 +189,7 @@
       </dl>
       <p class="dialog-note">
         On a touch screen, drag the left control to fly and hold SOAR to boost.
-        Fly through the golden charms to collect them.
+        Fly through the golden charms to collect them. Bumps return you to a nearby checkpoint without losing charms. In the final chapter, center the broom over the landing circle and descend below 6m. Progress saves automatically in this browser.
       </p>
       <button class="primary close-help">Got it <span>↗</span></button>
     </dialog>
@@ -202,14 +204,14 @@
     <dialog id="finish-dialog">
       <div class="finish-star">✧</div>
       <div class="eyebrow">SIGNED, SEALED, DELIVERED</div>
-      <h2>A world well traveled.</h2>
-      <p>You followed the wind all the way home.</p>
+      <h2 id="finish-title">A world well traveled.</h2>
+      <p id="finish-summary">You followed the wind all the way home.</p>
       <div class="finish-score">
-        <strong id="finish-score">0</strong><span>of 24 wind charms found</span>
+        <strong id="finish-score">0</strong><span>of <span data-total-charms>40</span> wind charms found</span>
       </div>
       <button class="primary" id="fly-again">
         One more adventure <span>↗</span></button
-      ><button class="text-button" id="finish-home">Return home</button>
+      ><button class="text-button" id="finish-map">Revisit the journey map</button><button class="text-button" id="finish-home">Return home</button>
     </dialog>
     <div id="webgl-error" hidden>
       <h1>A little turbulence.</h1>

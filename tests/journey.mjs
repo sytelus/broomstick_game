@@ -14,6 +14,18 @@ try {
     assert.equal(current.collected, 1, 'Default flight should collect the first charm once');
     assert.equal(await page.locator('#collected').textContent(), '1');
   });
+  await test.check('saved flight continues after reload', async () => {
+    await page.locator('#pause').click();
+    const before = await state();
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.waitForFunction(() => document.documentElement.dataset.ready === 'true');
+    assert(await page.locator('#continue').isVisible());
+    await page.locator('#continue').click();
+    const resumed = await state();
+    assert.equal(resumed.chapter, before.chapter);
+    assert.equal(resumed.collected, before.collected);
+    assert(Math.abs(resumed.travel - before.travel) < 3);
+  });
   await test.check('restart preserves score without duplicate pickup', async () => {
     await page.keyboard.press('r');
     const restarted = await state();
@@ -27,14 +39,20 @@ try {
   });
   await test.check('final chapter finishes', async () => {
     await page.locator('#chapter-menu').click();
-    await page.locator('.chapter-card').nth(5).click();
+    await page.locator('.chapter-card').nth(9).click();
+    // Arrival requires steering down to the cottage's landing circle.
+    await page.keyboard.down('s');
+    await page.waitForFunction(() => window.__flight.getState().y < 4.5);
+    await page.keyboard.up('s');
     await page.keyboard.down('Shift');
     await page.waitForFunction(() => window.__flight.getState().mode === 'complete',
       null, { timeout: 90_000 });
     await page.keyboard.up('Shift');
     const completed = await state();
-    assert.equal(completed.chapter, 5);
-    assert(completed.travel >= 270);
+    assert.equal(completed.chapter, 9);
+    assert(completed.travel >= completed.chapterLength);
+    assert(completed.completed.includes("homecoming"));
+    assert(await page.locator("#finish-summary").textContent().then(text => text.includes("remaining routes")));
     assert(completed.paused);
     assert(await page.locator('#finish-dialog').isVisible());
     assert.equal(Number(await page.locator('#finish-score').textContent()), completed.collected);
